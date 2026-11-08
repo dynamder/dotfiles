@@ -27,9 +27,10 @@
 # Emacs 自己生成的本地化教程（M-x help-with-tutorial 会往这里写 .tut）
 /tutorial/
 
-# 会话历史与书签
+# 会话历史与书签（Emacs 31 起 recentf 默认写到 recentf.eld）
 /bookmarks
 /recentf
+/recentf.eld
 /history
 
 # Customize 界面写出来的设置
