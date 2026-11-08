@@ -269,7 +269,7 @@ my-treesit    0.009s
 | `M-g M-n` | 跳到 `*compilation*` 里的下一个错误 |
 | `C-c C-e` | 列出当前项目的所有符号（consult-eglot，LSP 连上后可用） |
 
-Markdown 里（`markdown-mode` 自带，未改动）：
+Markdown 里（除 `C-c C-m` 外都是 `markdown-mode` 自带）：
 
 | 键 | 作用 |
 | --- | --- |
@@ -278,6 +278,7 @@ Markdown 里（`markdown-mode` 自带，未改动）：
 | `C-c C-x` | 各类开关（行内图片预览等） |
 | `C-c C-c p` | 预览（调 pandoc，在浏览器里打开） |
 | `C-c C-c e` | 导出 |
+| `C-c C-m` | 把光标所在的 mermaid 代码块渲染成图（自己调 `mmdc`，见 `my-markdown.el` 末尾） |
 | `TAB` / `S-TAB` | 折叠/展开标题（和 org-mode 一致） |
 | `C-c '` | 把代码块拿到独立 buffer 里按真实语言编辑 |
 | `C-c C-h` | 列出当前 buffer 的全部按键 |
@@ -370,7 +371,8 @@ interactive 的，`M-x my/apply-fonts` 也行）。
   宽度 `olivetti-body-width` 单位是「列」，一个汉字占两列，90 列 ≈ 45 个汉字。
 - **`valign` 按显示宽度对齐表格**，中文表格基本靠它。官方说明：超过 4000 字符的
   大表格不处理，≥100 行会卡。
-- **没装 pandoc 时**预览/导出会报错，但编辑、折叠、补全都不受影响。
+- **没装 pandoc 时**预览/导出会报错，**没装 mmdc 时** `C-c C-m` 会报错；
+  两者都不影响编辑、折叠、补全。
 - **tree-sitter 语法库不在 Emacs 发行包里**。官方 Windows 构建只带
   `libtree-sitter.dll`，语法库要自己编译安装；没装时 `rust-ts-mode` 能打开文件，
   但基本没有高亮（`*Warnings*` 里会有一行 grammar 提示）。

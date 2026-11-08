@@ -124,7 +124,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\install-idempotency.ps1
   `C-.` / `C-;` 用 embark 对候选直接做操作
 - 字体：`JetBrainsMono NF` / `Noto Serif SC`（Windows 名），Linux 上自动换成
   `JetBrainsMono Nerd Font` / `Noto Serif CJK SC`
-- Markdown：软换行、比例字体、居中窄栏、CJK 表格对齐
+- Markdown：软换行、比例字体、居中窄栏、CJK 表格对齐、mermaid 图预览（`C-c C-m`）
 - Rust / Zig：tree-sitter 高亮 + eglot（rust-analyzer / zls）+ 保存时 rustfmt / zig fmt
 - 语法库要单独编译：装好依赖后跑一次 `M-x my/install-treesit-grammars`
 - Windows 与 Linux（CachyOS / Arch）共用一套配置，系统依赖见
