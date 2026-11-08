@@ -22,6 +22,22 @@
 
 (add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
 
+;; 登录 shell 是 nushell。Emacs 按 SHELL 环境变量把 `shell-file-name' 设成
+;; /usr/bin/nu，而 dired 重列单个文件（`dired-add-entry'，比如在 dired 里存盘后
+;; 补那一行）走的是 shell：
+;;
+;;     nu -c '\ls -d --dired -N -al -- 文件名'
+;;
+;; 开头那个反斜杠是 Emacs「绕开 shell 别名」的 POSIX 写法，nu 却把它当成命令名
+;; 的一部分，于是只得到 `nu::shell::external_command: Command `\ls' not found'，
+;; 命令输出为空，条目插不进 dired 缓冲区。整目录列表反而没事，因为那条路径是
+;; `call-process' 直接跑 GNU ls，根本不经过 shell——所以症状是「dired 大体正常，
+;; 只在个别操作上悄悄坏掉」。
+;;
+;; 这里只把 shell 这一层换回 bash，别处（M-x shell、vterm）想继续用 nu 就设
+;; `explicit-shell-file-name'，不要动 `shell-file-name'。
+(setq shell-file-name (or (executable-find "bash") "/bin/sh"))
+
 (defvar my/load-times nil
   "各模块加载耗时，形如 ((模块 . 秒) ...)，供 `my/startup-report' 查看。")
 
