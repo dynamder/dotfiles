@@ -67,6 +67,13 @@ cd ~/dotfiles
 
 首次进入 nvim 会下载 LazyVim 和插件，等它跑完即可。
 
+脚本还会顺带补上配置要调用的外部程序（`ripgrep`、`fd`、`pandoc`、`mermaid-cli`、`lazygit`）：
+
+- **命令已经存在就跳过，且不比对版本**——跳过时打印一条警告，因为「装过」不等于「够新」；
+- 缺哪个装哪个：Linux 上按 pacman / apt / dnf / zypper / brew 挑，`mermaid-cli` 在非 Arch 上走 `npm -g`；
+- 装失败只警告，不中断，剩下的步骤照常；
+- 不想让脚本动包管理器就加 `--no-deps`（PowerShell：`-NoDeps`）。
+
 Emacs 不自动联网：启动只读本地缓存，装依赖是显式动作。装完之后在 Emacs 里跑一次 `M-x my/bootstrap-packages`（或命令行 `emacs --batch -l ~/.emacs.d/init.el --eval "(my/bootstrap-packages)"`），再重启。某个源不通会自动换镜像，官方源优先。详见 [emacs/README.md](emacs/README.md)。
 
 > `install.sh` 只面向 Linux / macOS / WSL（POSIX 环境）。Windows 请用 `install.ps1`，两者逻辑一致，只是链接方式不同。
@@ -83,6 +90,7 @@ Emacs 不自动联网：启动只读本地缓存，装依赖是显式动作。�
 | PowerShell | bash | 作用 |
 | --- | --- | --- |
 | `-NoPlugins` | `--no-plugins` | 只建立链接，不装 nvim 插件 |
+| `-NoDeps` | `--no-deps` | 不动包管理器，只链接和装插件 |
 | `-Update` | `--update` | 先 `git pull --ff-only` 再链接（第二台机器用） |
 | `-Target DIR` | `--target DIR` | 指定 nvim 配置目录（测试用） |
 | `-EmacsTarget DIR` | `--emacs-target DIR` | 指定 emacs 配置目录（测试用） |
@@ -180,12 +188,18 @@ mv ~/.emacs.d.bak-20250101-120000 ~/.emacs.d
 
 ## 依赖
 
+跑一遍安装脚本就会把这些补齐（已有的跳过）：`ripgrep`、`fd`、`pandoc`、`mermaid-cli`、`lazygit`。
+下面列的是用途和手动安装方式。
+
 - **git**
 - **Neovim 0.11+**（LazyVim 的要求）
 - **Emacs 29+**（配置用到 `keymap-set`；实际开发验证于 30.1）
 - Windows 自带 PowerShell 5.1 即可
-- 建议装 `ripgrep`、`fd`，LazyVim 的搜索会用到
-- 可选：[pandoc](https://pandoc.org/)（`winget install JohnMacFarlane.Pandoc`），Markdown 预览/导出要用
+- `ripgrep`、`fd`：LazyVim 的搜索会用到
+- [pandoc](https://pandoc.org/)（`winget install JohnMacFarlane.Pandoc`）：Markdown 预览/导出要用
+- [mermaid-cli](https://github.com/mermaid-js/mermaid-cli)（Arch：`sudo pacman -S mermaid-cli`，
+  其它平台 `npm install -g @mermaid-js/mermaid-cli`）：Mermaid 代码块渲染要用
+- `lazygit`：Emacs 的 `C-c g` 调它当 git 界面
 
 ## License
 

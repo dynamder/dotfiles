@@ -70,9 +70,18 @@ emacs/                     ← 这就是 ~/.emacs.d
    macOS / Linux 不需要这套：`my/treesit-cc-program` 为 nil，直接走系统 `cc`。
    验证：`M-: (treesit-language-available-p 'rust)` 返回 `t`。
 
-5. 预览/导出需要 **pandoc**：
+5. 预览/导出需要 **pandoc**（2.19+，`--embed-resources` 需要），Mermaid 代码块另需 **mermaid-cli**（`mmdc`）。
+   仓库根目录的 `install.sh` / `install.ps1` 会自动补这两个（已有的跳过，不比对版本）；
+   只有用了 `--no-deps` 或手工部署时才需要自己装：
+
+   ```bash
+   # Arch 系。mermaid-cli 依赖 chromium，合计约 500 MiB
+   sudo pacman -S --needed pandoc-cli mermaid-cli
+   ```
+
    ```powershell
    winget install JohnMacFarlane.Pandoc
+   npm install -g @mermaid-js/mermaid-cli
    ```
 
 > 为什么不是「启动时自动装」：`use-package` 的 `:ensure` 在包缺失时会主动调用

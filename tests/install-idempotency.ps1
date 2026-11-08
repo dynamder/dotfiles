@@ -40,7 +40,7 @@ function Assert-Eq {
 function Run-Install {
     param([string]$Nvim, [string]$Emacs, [switch]$DryRun)
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer,
-           '-NoPlugins', '-Target', $Nvim, '-EmacsTarget', $Emacs)
+           '-NoPlugins', '-NoDeps', '-Target', $Nvim, '-EmacsTarget', $Emacs)
     if ($DryRun) { $a += '-DryRun' }
     & powershell @a 2>&1 | Out-String
 }
