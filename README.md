@@ -8,8 +8,16 @@
 
 ```
 dotfiles/
-├── install.ps1          # Windows 安装脚本（PowerShell）
-├── install.sh           # Linux / macOS / WSL / Git Bash 安装脚本
+├── install.ps1          # Windows 入口：解析参数、解析目录、按步调用 scripts/ps/*.ps1
+├── install.sh           # Linux / macOS / WSL 入口：按步调用 scripts/sh/*.sh
+├── scripts/
+│   ├── ps/              # 每一步一个脚本，都可单独运行（-DryRun）
+│   │   ├── common.ps1   # 日志、链接、备份等共享函数
+│   │   ├── deps.ps1     # 外部依赖（ripgrep / fd / pandoc / lazygit / mermaid-cli）
+│   │   ├── nvim.ps1     # 链接 nvim 并恢复 lazy 插件
+│   │   ├── emacs.ps1    # 链接 emacs（Windows 上两个位置）
+│   │   └── dsh.ps1      # 链接 dsh 配置并合成 AGENTS.md
+│   └── sh/              # 与 ps/ 一一对应的 bash 实现
 ├── LICENSE
 ├── tests/
 │   ├── install-idempotency.ps1   # 安装脚本的幂等性回归测试
@@ -46,6 +54,19 @@ dotfiles/
 | --- | --- | --- |
 | Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.emacs.d` **和** `~/.emacs.d`（两个都链） |
 | Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `~/.emacs.d` |
+
+### 安装脚本结构
+
+`install.ps1` / `install.sh` 只做参数解析、目录解析和总控；每一步是 `scripts/` 下的独立脚本，可以单独运行排查问题（都支持 dry-run）：
+
+| 步骤 | PowerShell | bash |
+| --- | --- | --- |
+| 外部依赖 | `scripts\ps\deps.ps1 -DryRun` | `scripts/sh/deps.sh --dry-run` |
+| nvim | `scripts\ps\nvim.ps1 -Source .\nvim -Target <dir> -RepoRoot . -DryRun` | `scripts/sh/nvim.sh --source ./nvim --target <dir> --repo . --dry-run` |
+| emacs | `scripts\ps\emacs.ps1 -Source .\emacs -Targets <dir> -DryRun` | `scripts/sh/emacs.sh --source ./emacs --target <dir> --dry-run` |
+| dsh | `scripts\ps\dsh.ps1 -RepoRoot . -DshHome <dir> -DryRun` | `scripts/sh/dsh.sh --repo . --dsh-home <dir> --dry-run` |
+
+`install.ps1` 的 `-NoDeps` / `-NoPlugins` / `-NoDsh` / `-DshNoInstall` 会转发给对应步骤；两个入口的参数完全一致。
 
 ### Windows 上为什么链两个位置
 
@@ -121,7 +142,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\install-idempotency.ps1
 | dry-run | 不建链接、不备份、不改真实目录 |
 | 同一秒内连跑两次 | 备份名不撞车 |
 
-> `install.ps1` **必须保持纯 ASCII**。Windows PowerShell 5.1 对没有 BOM 的脚本按 ANSI 代码页解码，中文可能吃掉收尾引号导致解析失败；加 UTF-8 BOM 也能解决，但任何重写文件的工具都可能把它丢掉，所以纯 ASCII 才是能长期维持的答案。`install.sh` 由 bash 解析，无此限制。
+> `install.ps1` 和 `scripts/ps/*.ps1` **必须保持纯 ASCII**。Windows PowerShell 5.1 对没有 BOM 的脚本按 ANSI 代码页解码，中文可能吃掉收尾引号导致解析失败；加 UTF-8 BOM 也能解决，但任何重写文件的工具都可能把它丢掉，所以纯 ASCII 才是能长期维持的答案。`install.sh` / `scripts/sh/*.sh` 由 bash 解析，无此限制。
 
 ## DSH 配置
 
