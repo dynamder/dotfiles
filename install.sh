@@ -16,6 +16,9 @@ NO_DEPS=0
 UPDATE=0
 TARGET_OVERRIDE=""
 EMACS_TARGET_OVERRIDE=""
+DSH_HOME_OVERRIDE=""
+NO_DSH=0
+DSH_NO_INSTALL=0
 
 usage() {
   cat <<'EOF'
@@ -31,14 +34,21 @@ Options:
   -t, --target DIR   Override the Neovim config directory (for testing)
   -E, --emacs-target DIR
                      Override the Emacs config directory (default: ~/.emacs.d)
+      --dsh-home DIR Override the DeepSeek Harness home (default: $DSH_HOME or ~/.dsh)
+      --no-dsh       Skip the dsh section entirely
+      --dsh-no-install
+                     Link the dsh config but skip "dsh plugin ... install"
   -h, --help         Show this help
 
 Environment:
   XDG_CONFIG_HOME    Config base directory (default: ~/.config)
+  DSH_HOME           DeepSeek Harness home (default: ~/.dsh)
 
-Links two directories from this repository:
+Links from this repository:
   nvim  -> ${XDG_CONFIG_HOME:-$HOME/.config}/nvim
   emacs -> ~/.emacs.d
+  dsh   -> files, skills and profile directories under $DSH_HOME (Linux uses
+           the web profile; credentials, sessions and caches are never linked)
 
 Windows users: run install.ps1 instead.
 EOF
@@ -62,6 +72,13 @@ while [ $# -gt 0 ]; do
       EMACS_TARGET_OVERRIDE="$2"
       shift
       ;;
+    --dsh-home)
+      [ $# -ge 2 ] || ddie "--dsh-home needs a directory"
+      DSH_HOME_OVERRIDE="$2"
+      shift
+      ;;
+    --no-dsh)     NO_DSH=1 ;;
+    --dsh-no-install) DSH_NO_INSTALL=1 ;;
     -h|--help) usage; exit 0 ;;
     --) shift; break ;;
     *) printf 'install.sh: unknown option: %s\n\n' "$1" >&2; usage >&2; exit 2 ;;
@@ -121,6 +138,24 @@ case "$EMACS_TARGET" in
     ddie "refusing to use '/${EMACS_TARGET#/}' as the emacs config directory" ;;
 esac
 
+SOURCE_DSH="$REPO_ROOT/dsh"
+if [ "$NO_DSH" = 0 ] && [ ! -f "$SOURCE_DSH/cordis.patch.yml" ]; then
+  ddie "cannot find dsh/cordis.patch.yml next to this script — run it from the dotfiles repository root"
+fi
+
+if [ -n "$DSH_HOME_OVERRIDE" ]; then
+  DSH_HOME_DIR="$DSH_HOME_OVERRIDE"
+elif [ -n "${DSH_HOME:-}" ]; then
+  DSH_HOME_DIR="$DSH_HOME"
+else
+  DSH_HOME_DIR="$HOME/.dsh"
+fi
+DSH_HOME_DIR="${DSH_HOME_DIR%/}"
+case "$DSH_HOME_DIR" in
+  ""|/|"$HOME"|"${HOME:-/nonexistent}")
+    ddie "refusing to use '$DSH_HOME_DIR' as the dsh home" ;;
+esac
+
 # Resolve a path to its physical location; falls back to the input.
 resolve() {
   local p="$1"
@@ -138,6 +173,11 @@ resolve() {
 step "dotfiles : $REPO_ROOT"
 step "nvim dir : $TARGET"
 step "emacs dir: $EMACS_TARGET"
+if [ "$NO_DSH" = 1 ]; then
+  info "dsh      : skipped (--no-dsh)"
+else
+  step "dsh home : $DSH_HOME_DIR"
+fi
 if [ "$DRY_RUN" = 1 ]; then
   warn "dry run: nothing will be changed"
 fi
@@ -345,6 +385,177 @@ link_config() {
 link_config "$SOURCE_NVIM"  "$TARGET"       "nvim"
 link_config "$SOURCE_EMACS" "$EMACS_TARGET" "emacs"
 
+# --- dsh ---------------------------------------------------------------------
+#
+# 只把「配置」纳入版本库：$DSH_HOME 下的 sessions / attachments / cache /
+# storages / dsh-runtimes / .credentials.yaml / profile node_modules 全部留在本机。
+# profile 目录整目录链接，因为设置页用原子 rename 重写 cordis.patch.yml，
+# 文件级软链会被 rename 直接替换掉。
+if [ "$NO_DSH" = 1 ]; then
+  info "skipping dsh configuration (--no-dsh)"
+else
+  step "dsh configuration"
+
+  link_file() {
+    local source="$1" target="$2" label="$3"
+
+    if [ -L "$target" ] && [ "$(resolve "$target")" = "$(resolve "$source")" ]; then
+      ok "$label already links to $source"
+      return 0
+    fi
+
+    # Copy mode: an identical regular file gets one upgrade attempt to a real
+    # symlink, but it is not backed up again (the bytes are identical).
+    local same=0
+    if [ -f "$target" ] && [ ! -L "$target" ] && cmp -s -- "$source" "$target"; then
+      same=1
+    fi
+
+    if [ -L "$target" ]; then
+      if [ "$DRY_RUN" = 1 ]; then
+        info "would remove stale link $target"
+      else
+        rm -f -- "$target"
+        ok "stale link removed: $target"
+      fi
+    elif [ -e "$target" ] && [ "$same" = 0 ]; then
+      local backup="$target.bak-$(date +%Y%m%d-%H%M%S)"
+      while [ -e "$backup" ] || [ -L "$backup" ]; do
+        backup="$backup-$$"
+      done
+      if [ "$DRY_RUN" = 1 ]; then
+        info "would move existing $label $target -> $backup"
+      else
+        mv -- "$target" "$backup"
+        ok "existing $label backed up to $backup"
+      fi
+    elif [ "$same" = 1 ] && [ "$DRY_RUN" = 0 ]; then
+      rm -f -- "$target"
+    fi
+
+    local parent
+    parent="$(dirname -- "$target")"
+    if [ ! -d "$parent" ] && [ "$DRY_RUN" = 0 ]; then
+      mkdir -p -- "$parent"
+    fi
+
+    if [ "$DRY_RUN" = 1 ]; then
+      info "would create symlink $target -> $source"
+      return 0
+    fi
+
+    if ln -s -- "$source" "$target" 2>/dev/null; then
+      ok "symlink created: $target -> $source"
+    else
+      cp -- "$source" "$target"
+      warn "could not create a symlink here; copied $source instead"
+      warn "  the copy is NOT tracked — re-run the installer after editing it"
+    fi
+  }
+
+  # AGENTS.md 由「共享段 + 平台段」合成：brush/RTK/sandbox 这些事实是按平台写的，
+  # 把 Windows 的规则喂给 Linux 的 agent 会误导它。
+  write_generated_agents() {
+    local fragment="AGENTS.linux.md"
+    local target="$DSH_HOME_DIR/AGENTS.md"
+    local tmp="$target.tmp.$$"
+
+    if [ "$DRY_RUN" = 1 ]; then
+      info "would generate $target from dsh/AGENTS.md + dsh/$fragment"
+      return 0
+    fi
+
+    {
+      printf '# Generated by the dotfiles installer - do not edit this file.\n'
+      printf '# Sources: dsh/AGENTS.md + dsh/%s\n' "$fragment"
+      printf '# Edit those files in the dotfiles repo and re-run the installer.\n\n'
+      cat -- "$SOURCE_DSH/AGENTS.md"
+      printf '\n\n'
+      cat -- "$SOURCE_DSH/$fragment"
+      printf '\n'
+    } > "$tmp"
+
+    if [ -f "$target" ] && [ ! -L "$target" ] && cmp -s -- "$tmp" "$target"; then
+      rm -f -- "$tmp"
+      ok "AGENTS.md already up to date"
+      return 0
+    fi
+
+    if [ -L "$target" ]; then
+      rm -f -- "$target"
+      info "replaced the old AGENTS.md link at $target"
+    fi
+    mv -- "$tmp" "$target"
+    ok "AGENTS.md generated from dsh/AGENTS.md + dsh/$fragment"
+  }
+
+  if [ ! -d "$DSH_HOME_DIR" ]; then
+    if [ "$DRY_RUN" = 1 ]; then
+      info "would create $DSH_HOME_DIR"
+    else
+      mkdir -p -- "$DSH_HOME_DIR"
+      ok "created $DSH_HOME_DIR"
+    fi
+  fi
+
+  link_file "$SOURCE_DSH/cordis.patch.yml" "$DSH_HOME_DIR/cordis.patch.yml" "dsh home patch"
+  write_generated_agents
+
+  # 保住已下载的 impeccable 平台二进制（20 MB，已 gitignore），避免链接后重新下载。
+  if [ ! -L "$DSH_HOME_DIR/skills" ] && \
+     [ -d "$DSH_HOME_DIR/skills/impeccable/scripts/bin" ] && \
+     [ ! -e "$SOURCE_DSH/skills/impeccable/scripts/bin" ]; then
+    if [ "$DRY_RUN" = 1 ]; then
+      info "would keep the downloaded impeccable launcher binary"
+    else
+      mv -- "$DSH_HOME_DIR/skills/impeccable/scripts/bin" \
+            "$SOURCE_DSH/skills/impeccable/scripts/bin"
+      ok "kept the downloaded impeccable launcher binary"
+    fi
+  fi
+  link_config "$SOURCE_DSH/skills" "$DSH_HOME_DIR/skills" "dsh skills"
+
+  if [ ! -d "$DSH_HOME_DIR/profiles" ] && [ "$DRY_RUN" = 0 ]; then
+    mkdir -p -- "$DSH_HOME_DIR/profiles"
+  fi
+  for profile in desktop web acp headless; do
+    # profile 目录会变成仓库目录，已安装的 node_modules 必须先搬进去，
+    # 否则链接后会“消失”，还得重新跑 dsh plugin install（离线时更麻烦）。
+    live_profile="$DSH_HOME_DIR/profiles/$profile"
+    repo_profile="$SOURCE_DSH/profiles/$profile"
+    if [ ! -L "$live_profile" ] && [ -d "$live_profile/node_modules" ] && \
+       [ ! -e "$repo_profile/node_modules" ]; then
+      if [ "$DRY_RUN" = 1 ]; then
+        info "would move installed $profile node_modules into the repo profile"
+      else
+        mv -- "$live_profile/node_modules" "$repo_profile/node_modules"
+        ok "moved installed $profile node_modules into the repo profile"
+      fi
+    fi
+    if ! link_config "$repo_profile" "$live_profile" "dsh profile $profile"; then
+      # 运行中的 dsh 会持有 profile 目录（HMR watcher），改名会被拒绝。
+      # 把 node_modules 放回去，保持本机可用，并提示关掉 dsh 后重跑。
+      if [ -d "$repo_profile/node_modules" ] && [ ! -e "$live_profile/node_modules" ]; then
+        mv -- "$repo_profile/node_modules" "$live_profile/node_modules"
+        warn "restored $profile node_modules"
+      fi
+      warn "could not replace $live_profile while it is in use - close dsh and re-run the installer"
+    fi
+  done
+
+  info "Linux: dsh-brush-local and dsh-ops are Windows-only and stay uninstalled"
+
+  if [ "$DSH_NO_INSTALL" = 1 ]; then
+    info "skipping dsh plugin installation (--dsh-no-install)"
+  elif [ "$DRY_RUN" = 1 ]; then
+    info "would run: dsh plugin --profile web install (no dependencies today)"
+  elif ! command -v dsh >/dev/null 2>&1; then
+    warn "dsh is not on PATH; install it, then run: dsh plugin --profile web install"
+  else
+    info "the web profile has no npm dependencies; nothing to install"
+  fi
+fi
+
 # --- plugins -----------------------------------------------------------------
 
 if [ "$NO_PLUGINS" = 1 ]; then
@@ -385,6 +596,9 @@ else
   info "nvim  : $TARGET"
   info "plugins: ${XDG_DATA_HOME:-$HOME/.local/share}/nvim (not versioned)"
   info "emacs : $EMACS_TARGET"
+  if [ "$NO_DSH" = 0 ]; then
+    info "dsh   : $DSH_HOME_DIR (profile web; credentials and sessions stay local)"
+  fi
   if command -v emacs >/dev/null 2>&1; then
     info "Emacs 不自动联网：进 Emacs 后跑一次 M-x my/bootstrap-packages 装依赖（见 emacs/README.md）。"
   else

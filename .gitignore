@@ -6,6 +6,10 @@ desktop.ini
 # installer backups produced by install.sh / install.ps1
 nvim.bak-*
 emacs.bak-*
+dsh.bak-*
 
-# scratch dir used by tests/install-idempotency.ps1
+# scratch dir used by tests/install-idempotency.ps1 and tests/dsh-link.ps1
 .install-test/
+
+# local scratch (baseline dumps, ad-hoc backups); never part of the config
+.tmp/

@@ -39,8 +39,10 @@ function Assert-Eq {
 
 function Run-Install {
     param([string]$Nvim, [string]$Emacs, [switch]$DryRun)
+    # -NoDsh keeps this test hermetic: the dsh section writes to ~/.dsh by
+    # default, and its own regression test is tests/dsh-link.ps1.
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer,
-           '-NoPlugins', '-NoDeps', '-Target', $Nvim, '-EmacsTarget', $Emacs)
+           '-NoPlugins', '-NoDeps', '-NoDsh', '-Target', $Nvim, '-EmacsTarget', $Emacs)
     if ($DryRun) { $a += '-DryRun' }
     & powershell @a 2>&1 | Out-String
 }

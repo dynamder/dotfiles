@@ -36,6 +36,19 @@
 .PARAMETER Target
     Override the Neovim config directory (mainly for testing).
 
+.PARAMETER EmacsTarget
+    Override the Emacs config directory (mainly for testing).
+
+.PARAMETER DshHome
+    Override the DeepSeek Harness home (default: $env:DSH_HOME, else ~\.dsh).
+    Mainly for testing against an isolated home.
+
+.PARAMETER NoDsh
+    Skip the dsh section entirely (links, generated AGENTS.md, plugin install).
+
+.PARAMETER DshNoInstall
+    Link the dsh config but skip "dsh plugin --profile desktop install".
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install.ps1
 
@@ -52,7 +65,10 @@ param(
     [switch]$NoDeps,
     [switch]$Update,
     [string]$Target,
-    [string]$EmacsTarget
+    [string]$EmacsTarget,
+    [string]$DshHome,
+    [switch]$NoDsh,
+    [switch]$DshNoInstall
 )
 
 $ErrorActionPreference = 'Stop'
@@ -81,6 +97,29 @@ if (-not (Test-Path -LiteralPath (Join-Path $sourceEmacs 'init.el'))) {
 }
 
 $onWindows = ($env:OS -eq 'Windows_NT')
+
+# --- locate the dsh configuration and resolve its home -----------------------
+
+$sourceDsh = Join-Path $repoRoot 'dsh'
+if (-not (Test-Path -LiteralPath (Join-Path $sourceDsh 'cordis.patch.yml'))) {
+    if (-not $NoDsh) {
+        throw 'Could not find dsh/cordis.patch.yml next to this script. Run install.ps1 from the root of the dotfiles repository.'
+    }
+}
+
+if ($DshHome) {
+    $dshHome = [System.IO.Path]::GetFullPath($DshHome)
+} elseif (-not [string]::IsNullOrWhiteSpace($env:DSH_HOME)) {
+    $dshHome = [System.IO.Path]::GetFullPath($env:DSH_HOME)
+} else {
+    $dshHome = [System.IO.Path]::GetFullPath((Join-Path $HOME '.dsh'))
+}
+if (-not $NoDsh) {
+    $homeFull = [System.IO.Path]::GetFullPath($HOME)
+    if ($dshHome -eq $homeFull) {
+        throw 'refusing to use HOME itself as the dsh home; pass -DshHome explicitly'
+    }
+}
 
 # --- resolve the Neovim config directory from the environment ----------------
 
@@ -163,6 +202,8 @@ function New-BackupName {
 Write-Step "dotfiles : $repoRoot"
 Write-Step "nvim dir : $Target"
 foreach ($t in $emacsTargets) { Write-Step "emacs dir: $t" }
+if ($NoDsh) { Write-Info 'dsh      : skipped (-NoDsh)' }
+else { Write-Step "dsh home : $dshHome" }
 if ($DryRun) { Write-Warn 'dry run: nothing will be changed' }
 
 # --- optional git pull -------------------------------------------------------
@@ -352,6 +393,271 @@ foreach ($t in $emacsTargets) {
     Install-Link -Source $sourceEmacs -Target $t -Label 'emacs'
 }
 
+# --- dsh ---------------------------------------------------------------------
+#
+# Only the *configuration* is versioned. Everything mutable under the dsh home
+# (sessions, attachments, cache, storages, dsh-runtimes, .credentials.yaml,
+# profile node_modules) stays local. The profile directories are junctioned
+# whole because the settings pages rewrite cordis.patch.yml with an atomic
+# rename, which would replace a file symlink instead of writing through it.
+
+function Install-FileLink {
+    param(
+        [string]$Source,
+        [string]$Target,
+        [string]$Label
+    )
+
+    $existing = Get-Item -LiteralPath $Target -Force -ErrorAction SilentlyContinue
+    $linkTarget = Get-LinkTarget $existing
+    $alreadyLinked = ($null -ne $linkTarget) -and
+                     ((Resolve-RealPath $linkTarget) -eq (Resolve-RealPath $Source))
+
+    if ($alreadyLinked) {
+        Write-Ok "$Label already links to $Source"
+        return
+    }
+
+    # Copy mode: an identical regular file still deserves one upgrade attempt to
+    # a real symlink, but it must not be backed up again (it is identical).
+    $sameContent = $false
+    if ($null -ne $existing -and -not $existing.LinkType -and
+        (Test-Path -LiteralPath $Target -PathType Leaf)) {
+        $targetText = Get-Content -Raw -LiteralPath $Target -ErrorAction SilentlyContinue
+        $sourceText = Get-Content -Raw -LiteralPath $Source -ErrorAction SilentlyContinue
+        if ($null -ne $targetText -and $targetText -eq $sourceText) { $sameContent = $true }
+    }
+
+    if ($null -ne $existing -and -not $sameContent) {
+        if ($existing.LinkType) {
+            if ($DryRun) {
+                Write-Info "would remove stale $Label $Target"
+            } else {
+                Remove-Item -LiteralPath $Target -Force -ErrorAction Stop
+                Write-Ok "stale $Label removed: $Target"
+            }
+        } else {
+            $backup = New-BackupName $Target
+            if ($DryRun) {
+                Write-Info "would move existing $Label $Target -> $backup"
+            } else {
+                Move-Item -LiteralPath $Target -Destination $backup
+                Write-Ok "existing $Label backed up to $backup"
+            }
+        }
+    } elseif ($sameContent -and -not $DryRun) {
+        Remove-Item -LiteralPath $Target -Force -ErrorAction Stop
+    }
+
+    $parent = Split-Path -Parent $Target
+    if ($parent -and -not (Test-Path -LiteralPath $parent)) {
+        if (-not $DryRun) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
+    }
+
+    if ($DryRun) {
+        Write-Info "would create file symlink $Target -> $Source"
+        return
+    }
+
+    $linked = $false
+    try {
+        New-Item -ItemType SymbolicLink -Path $Target -Target $Source -ErrorAction Stop | Out-Null
+        $linked = $true
+    } catch {
+        # PowerShell 5.1's New-Item does not pass SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE,
+        # so it fails even with Developer Mode on. Node's libuv does pass it; use it
+        # as a better fallback before degrading to a copy.
+        $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+        if ($null -ne $nodeCmd) {
+            $env:DSH_LINK_SOURCE = $Source
+            $env:DSH_LINK_TARGET = $Target
+            # Native stderr becomes an error record; under $ErrorActionPreference
+            # = 'Stop' that would abort the installer instead of falling back.
+            $previousEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            & $nodeCmd.Source -e "require('fs').symlinkSync(process.env.DSH_LINK_SOURCE, process.env.DSH_LINK_TARGET, 'file')" 2>&1 | Out-Null
+            $nodeExit = $LASTEXITCODE
+            $ErrorActionPreference = $previousEap
+            Remove-Item Env:\DSH_LINK_SOURCE, Env:\DSH_LINK_TARGET -ErrorAction SilentlyContinue
+            if ($nodeExit -eq 0) { $linked = $true }
+        }
+    }
+
+    if ($linked) {
+        Write-Ok "file symlink created: $Target -> $Source"
+    } elseif ($sameContent) {
+        Write-Warn "$Label stays a copy (symlink creation unavailable here)"
+        Write-Warn "  editing the repo will not update it until you re-run the installer"
+        Copy-Item -LiteralPath $Source -Destination $Target -Force
+    } else {
+        # A copy keeps the config working, but it is not tracked: say so loudly.
+        Copy-Item -LiteralPath $Source -Destination $Target -Force
+        Write-Warn 'could not create a symlink here (Developer Mode / node unavailable)'
+        Write-Warn "  copied $Source instead; the copy is NOT tracked - re-run the installer after editing it"
+    }
+}
+
+# AGENTS.md is composed from a shared base plus the platform fragment, because
+# the brush/RTK/sandbox facts are OS-specific and would mislead the other machine.
+function Write-GeneratedInstructions {
+    $fragmentName = if ($onWindows) { 'AGENTS.win32.md' } else { 'AGENTS.linux.md' }
+    $sharedPath = Join-Path $sourceDsh 'AGENTS.md'
+    $fragmentPath = Join-Path $sourceDsh $fragmentName
+    $target = Join-Path $dshHome 'AGENTS.md'
+
+    $header = @(
+        '# Generated by the dotfiles installer - do not edit this file.'
+        "# Sources: dsh/AGENTS.md + dsh/$fragmentName"
+        '# Edit those files in the dotfiles repo and re-run the installer.'
+        ''
+    ) -join "`n"
+
+    # -Encoding UTF8 matters: Windows PowerShell 5.1 decodes UTF-8 without it as
+    # ANSI, which turns every non-ASCII character in this repo into mojibake.
+    $shared = (Get-Content -Raw -LiteralPath $sharedPath -Encoding UTF8).TrimEnd()
+    $fragment = (Get-Content -Raw -LiteralPath $fragmentPath -Encoding UTF8).TrimEnd()
+    $text = $header + "`n" + $shared + "`n`n" + $fragment + "`n"
+
+    $existing = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+    if ($null -ne $existing -and -not $existing.LinkType) {
+        $current = Get-Content -Raw -LiteralPath $target -Encoding UTF8 -ErrorAction SilentlyContinue
+        if ($current -eq $text) {
+            Write-Ok 'AGENTS.md already up to date'
+            return
+        }
+    }
+
+    if ($DryRun) {
+        Write-Info "would generate $target from dsh/AGENTS.md + dsh/$fragmentName"
+        return
+    }
+
+    if ($null -ne $existing -and $existing.LinkType) {
+        Remove-Item -LiteralPath $target -Force -ErrorAction Stop
+        Write-Info "replaced the old AGENTS.md link at $target"
+    }
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($target, $text, $encoding)
+    Write-Ok "AGENTS.md generated from dsh/AGENTS.md + dsh/$fragmentName"
+}
+
+if ($NoDsh) {
+    Write-Info 'skipping dsh configuration (-NoDsh)'
+} else {
+    Write-Step 'dsh configuration'
+
+    if (-not (Test-Path -LiteralPath $dshHome)) {
+        if ($DryRun) {
+            Write-Info "would create $dshHome"
+        } else {
+            New-Item -ItemType Directory -Path $dshHome -Force | Out-Null
+            Write-Ok "created $dshHome"
+        }
+    }
+
+    Install-FileLink -Source (Join-Path $sourceDsh 'cordis.patch.yml') `
+                     -Target (Join-Path $dshHome 'cordis.patch.yml') `
+                     -Label 'dsh home patch'
+    Write-GeneratedInstructions
+    # Keep the downloaded per-platform skill launcher binary (20 MB, ignored by
+    # git) instead of forcing a re-download after the skills directory links.
+    $liveSkillBin = Join-Path $dshHome 'skills/impeccable/scripts/bin'
+    $repoSkillBin = Join-Path $sourceDsh 'skills/impeccable/scripts/bin'
+    $liveSkillsItem = Get-Item -LiteralPath (Join-Path $dshHome 'skills') -Force -ErrorAction SilentlyContinue
+    $liveSkillsIsLink = ($null -ne $liveSkillsItem) -and $liveSkillsItem.LinkType
+    if (-not $liveSkillsIsLink -and (Test-Path -LiteralPath $liveSkillBin -PathType Container) -and
+        -not (Test-Path -LiteralPath $repoSkillBin)) {
+        if ($DryRun) {
+            Write-Info 'would keep the downloaded impeccable launcher binary'
+        } else {
+            Move-Item -LiteralPath $liveSkillBin -Destination $repoSkillBin
+            Write-Ok 'kept the downloaded impeccable launcher binary'
+        }
+    }
+    Install-Link -Source (Join-Path $sourceDsh 'skills') `
+                 -Target (Join-Path $dshHome 'skills') -Label 'dsh skills'
+
+    $profilesDir = Join-Path $dshHome 'profiles'
+    if (-not (Test-Path -LiteralPath $profilesDir)) {
+        if (-not $DryRun) { New-Item -ItemType Directory -Path $profilesDir -Force | Out-Null }
+    }
+    foreach ($profileName in @('desktop', 'web', 'acp', 'headless')) {
+        $liveProfile = Join-Path $profilesDir $profileName
+        $repoProfile = Join-Path $sourceDsh "profiles/$profileName"
+        # The profile directory becomes the repo directory, so installed packages
+        # must move with it; otherwise linking would hide node_modules and the
+        # app would need a fresh "dsh plugin install" (or fail offline).
+        $liveModules = Join-Path $liveProfile 'node_modules'
+        $repoModules = Join-Path $repoProfile 'node_modules'
+        $liveIsLink = $false
+        $liveItem = Get-Item -LiteralPath $liveProfile -Force -ErrorAction SilentlyContinue
+        if ($null -ne $liveItem -and $liveItem.LinkType) { $liveIsLink = $true }
+        if (-not $liveIsLink -and (Test-Path -LiteralPath $liveModules -PathType Container) -and
+            -not (Test-Path -LiteralPath $repoModules)) {
+            if ($DryRun) {
+                Write-Info "would move installed $profileName node_modules into the repo profile"
+            } else {
+                Move-Item -LiteralPath $liveModules -Destination $repoModules
+                Write-Ok "moved installed $profileName node_modules into the repo profile"
+            }
+        }
+        try {
+            Install-Link -Source $repoProfile `
+                         -Target $liveProfile `
+                         -Label "dsh profile $profileName"
+        } catch {
+            # A running DSH keeps an HMR watcher on the profile directory, so
+            # Windows refuses the rename. Put node_modules back and leave the
+            # live profile untouched; the home layer already carries the policy.
+            if ((Test-Path -LiteralPath $repoModules -PathType Container) -and
+                -not (Test-Path -LiteralPath $liveModules)) {
+                Move-Item -LiteralPath $repoModules -Destination $liveModules
+                Write-Warn "restored $profileName node_modules"
+            }
+            Write-Warn "could not replace $liveProfile while it is in use"
+            Write-Warn "  close DSH, then re-run the installer to finish linking $profileName"
+        }
+    }
+
+    if ($onWindows) {
+        $nodeModules = Join-Path $profilesDir 'node_modules'
+        if (-not (Test-Path -LiteralPath $nodeModules)) {
+            if (-not $DryRun) { New-Item -ItemType Directory -Path $nodeModules -Force | Out-Null }
+        }
+        Install-Link -Source (Join-Path $sourceDsh 'win32/dsh-brush-local') `
+                     -Target (Join-Path $nodeModules 'dsh-brush-local') `
+                     -Label 'dsh-brush-local'
+        if (-not $DryRun -and $null -eq (Get-Command brush -ErrorAction SilentlyContinue)) {
+            Write-Warn 'brush is not on PATH; the Windows bash lane fails until it is installed'
+        }
+    } else {
+        Write-Info 'Linux: dsh-brush-local and dsh-ops are Windows-only and stay uninstalled'
+    }
+
+    if ($DshNoInstall) {
+        Write-Info 'skipping dsh plugin installation (-DshNoInstall)'
+    } elseif ($DryRun) {
+        if ($onWindows) { Write-Info 'would run: dsh plugin --profile desktop install' }
+        else { Write-Info 'would run: dsh plugin --profile web install (no dependencies today)' }
+    } elseif (-not $onWindows) {
+        Write-Info 'Linux: the web profile has no npm dependencies; nothing to install'
+    } elseif (Test-Path -LiteralPath (Join-Path $profilesDir 'desktop\node_modules') -PathType Container) {
+        Write-Ok 'desktop profile dependencies already present (node_modules kept)'
+    } elseif ($null -eq (Get-Command dsh -ErrorAction SilentlyContinue)) {
+        Write-Warn 'dsh is not on PATH; skipping "dsh plugin --profile desktop install"'
+    } else {
+        $previousDshHome = $env:DSH_HOME
+        $env:DSH_HOME = $dshHome
+        & dsh plugin --profile desktop install
+        $env:DSH_HOME = $previousDshHome
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warn 'dsh plugin install failed; run it manually: dsh plugin --profile desktop install'
+        } else {
+            Write-Ok 'desktop profile dependencies installed'
+        }
+    }
+}
+
 # --- plugins -----------------------------------------------------------------
 
 if ($NoPlugins) {
@@ -403,6 +709,11 @@ if ($DryRun) {
     Write-Info "nvim  : $Target"
     Write-Info "plugins: $dataDir (not versioned)"
     foreach ($t in $emacsTargets) { Write-Info "emacs : $t" }
+    if (-not $NoDsh) {
+        Write-Info "dsh    : $dshHome"
+        if ($onWindows) { Write-Info "dsh profile: desktop (Electron app) - brush lane from the home patch" }
+        else { Write-Info "dsh profile: web - bash from the shipped base; API key lives outside the repo" }
+    }
     if ($null -ne (Get-Command emacs -ErrorAction SilentlyContinue)) {
         Write-Info 'Emacs does not auto-install: run M-x my/bootstrap-packages once inside it.'
     } else {

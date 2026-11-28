@@ -1,0 +1,70 @@
+# Profile layer for the Windows Electron app: $DSH_HOME/profiles/desktop/cordis.patch.yml
+#
+# This file is the settings pages' write target, so it holds GUI-owned values and
+# the Windows-only bundle switches. It is linked into the dotfiles repo (the whole
+# profile directory is a junction), so a commit is how a changed preference
+# travels. DSH composes it BEFORE the home-level patch, which outranks it.
+#
+# Moved out of this file and into the shared home layer in the dotfiles split:
+#   * shell lane (pwsh-sandbox disabled + brush-local) - now platform-gated there
+#   * preset-standard / preset-ptc / preset-cordis / preset-godot overrides
+#   * subagent maxDepth
+# Keep it that way: home-level policy applies to Linux too, these rows must not.
+- id: ui-chat
+  name: "@deepseek-ai/dsh-client-ui-chat"
+  config:
+    transcriptView: standard
+    performanceUsage: detailed
+    linkOpening: new-tab
+- id: ui-settings
+  name: "@deepseek-ai/dsh-client-ui-settings"
+  config:
+    enabled: true
+- id: ui-settings-account
+  name: "@deepseek-ai/dsh-client-ui-settings-account"
+  config:
+    version: 1
+    step: done
+    usage: detailed
+    developerTools: true
+    purpose: null
+    process: standard
+    completion: api-key
+
+# Windows uses the DeepSeek account login; the Linux web profile uses
+# deepseek-official with an API key instead (profiles/web/cordis.patch.yml).
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-account
+    model: deepseek-flash
+    reasoningEffort: high
+
+# ===========================================================================
+# dsh-ops 组件选择（本次试装：file + ptc，不要 bash）
+#
+# dsh-ops 是 win32-only 包（os: ["win32"]），只在本 profile 的 bundles 与这里
+# 出现。Linux 的 web profile 不装它，也不要在这里补平台判断。
+#
+# 禁用 shell 组件的原因：dsh-ops/shell 除了发布 ops_bash，还会
+#   * mountWorkspacePreparation —— 在 tools/execute 上 hook 宿主的
+#     run_code/bash/pwsh，先跑 prepare-workspace.ps1 动工作区 DACL；
+#   * mountBundledPwsh          —— 把宿主 pwsh-sandbox 指向随包 PowerShell 7。
+# 两者都不是我们想要的。file 与 ptc 组件各自独立，禁用 shell 不影响它们。
+#
+# 回滚：删掉本段即可恢复默认（shell 开、ptc 关）。
+# ===========================================================================
+- id: dsh-ops-shell
+  name: dsh-ops/shell
+  disabled: true
+
+- id: dsh-ops-ptc
+  name: dsh-ops/ptc
+  disabled: false
+  config:
+    required: false
+
+- id: ui-theme
+  name: "@deepseek-ai/dsh-client-ui-theme"
+  config:
+    preference: system

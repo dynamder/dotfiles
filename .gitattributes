@@ -6,3 +6,9 @@
 *.json text eol=lf
 *.ps1 text eol=crlf
 *.bat text eol=crlf
+
+# dsh config is read on both machines and written by DSH itself with LF; a CRLF
+# checkout would turn every settings write into a whole-file diff.
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf

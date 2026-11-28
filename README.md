@@ -1,8 +1,8 @@
 # dotfiles
 
-我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 写中文文档，也接 Rust / Zig 的开发**（`rust-ts-mode` + `eglot`、`zig-ts-mode` + `zls`）。
+我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 写中文文档，也接 Rust / Zig 的开发**（`rust-ts-mode` + `eglot`、`zig-ts-mode` + `zls`）。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略。
 
-两套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
+三套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
 
 ## 目录结构
 
@@ -12,7 +12,8 @@ dotfiles/
 ├── install.sh           # Linux / macOS / WSL / Git Bash 安装脚本
 ├── LICENSE
 ├── tests/
-│   └── install-idempotency.ps1   # 安装脚本的幂等性回归测试
+│   ├── install-idempotency.ps1   # 安装脚本的幂等性回归测试
+│   └── dsh-link.ps1              # dsh 段的链接类型与幂等性测试
 ├── nvim/                # 真正的 nvim 配置，会被链接到 %LOCALAPPDATA%\nvim
 │   ├── init.lua
 │   ├── lazy-lock.json   # 插件版本锁定，跟着仓库走
@@ -22,6 +23,14 @@ dotfiles/
 │   └── lua/
 │       ├── config/      # options / keymaps / autocmds / lazy
 │       └── plugins/     # 自定义插件与主题
+├── dsh/                 # DeepSeek Harness 配置，会被链接到 ~/.dsh 的各个位置
+│   ├── cordis.patch.yml # home 层：跨平台策略（预设、委托深度、shell 车道）
+│   ├── AGENTS.md        # 指令共享段
+│   ├── AGENTS.win32.md  # Windows 指令段（brush / RTK / sandbox）
+│   ├── AGENTS.linux.md  # Linux 指令段
+│   ├── profiles/        # 四个 profile 的 patch 与 package.json
+│   ├── skills/          # 自写 skill
+│   └── win32/           # Windows 专属的 dsh-brush-local 插件
 └── emacs/               # 真正的 Emacs 配置，会被链接到 ~/.emacs.d
     ├── early-init.el    # 帧创建前：关 chrome、定字体
     ├── init.el          # 入口，只做装配
@@ -114,6 +123,24 @@ powershell -ExecutionPolicy Bypass -File .\tests\install-idempotency.ps1
 
 > `install.ps1` **必须保持纯 ASCII**。Windows PowerShell 5.1 对没有 BOM 的脚本按 ANSI 代码页解码，中文可能吃掉收尾引号导致解析失败；加 UTF-8 BOM 也能解决，但任何重写文件的工具都可能把它丢掉，所以纯 ASCII 才是能长期维持的答案。`install.sh` 由 bash 解析，无此限制。
 
+## DSH 配置
+
+细节见 [dsh/README.md](dsh/README.md)。仓库只同步**配置**，不同步 `sessions/`、`attachments/`、`cache/`、`storages/`、运行时和凭据。
+
+- **home 层** `~/.dsh/cordis.patch.yml`（文件软链）放跨平台策略：预设整段覆盖、子代理深度、shell 车道。设置页只写 profile 层，所以界面偏好按平台各存一份。
+- **Windows** 用 `desktop` profile：brush bash 车道 + `dsh-ops`；**Linux** 用 `web` profile：发行版自带 bash + `deepseek-official` + API key。
+- Windows 的 brush 配置在 Linux 上是空操作（`disabled: !!js process.platform !== 'win32'`）；`dsh-brush-local` 与 `dsh-ops` 在 Linux 上根本不安装。
+- `~/.dsh/AGENTS.md` 由安装脚本**生成**（共享段 + 平台段），不要直接改它。
+- 凭据永不入仓：`.credentials.yaml`、`.anonymous-user-id`、`DEEPSEEK_API_KEY` 都留在各机器上。
+
+安装与验证：
+
+```powershell
+.\install.ps1 -DryRun
+.\install.ps1
+powershell -ExecutionPolicy Bypass -File .\tests\dsh-link.ps1
+```
+
 ## Emacs 配置
 
 主力是中文 Markdown；Rust / Zig 则吃 Emacs 30 的内置能力——`rust-ts-mode` + `eglot`、
@@ -153,6 +180,8 @@ nvim --headless "+Lazy! restore" +qa   # 按 lazy-lock.json 对齐插件版本
 nvim 插件本体装在 Neovim 的 data 目录里（Windows：`%LOCALAPPDATA%\nvim-data`），**不进仓库**。仓库里只跟 `lazy-lock.json`，保证各设备版本一致。
 
 Emacs 的包由 `package.el` 管，装在 `~/.emacs.d/elpa/`（已被 `emacs/.gitignore` 排除），**同样不进仓库**。换机器时第一次启动会按 `init.el` 里的声明重新下载。
+
+dsh 的 profile 目录整目录链进仓库，`node_modules/`、`.plugin-manager/` 和备份文件都在 `dsh/.gitignore` 里；换机器后跑一次安装脚本即可（Windows 会执行 `dsh plugin --profile desktop install`，Linux 的 web profile 没有依赖）。
 
 ### 锁文件为什么会挡住 pull
 

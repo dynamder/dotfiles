@@ -1,0 +1,22 @@
+# Everything DSH generates inside a linked profile directory stays local.
+# The profile directory itself is a junction/symlink into this repo, so pnpm and
+# the app write these here; committing them would fight both machines.
+profiles/*/node_modules/
+profiles/*/.plugin-manager/
+profiles/*/pnpm-debug.log
+profiles/*/*.bak-*
+profiles/*/*.tmp
+profiles/*/cordis.patch.yml.lock
+
+# The impeccable skill launcher downloads a self-contained per-platform binary
+# on first run; it is 20+ MB and platform-specific, so it is not versioned.
+skills/impeccable/scripts/bin/
+
+# Installer/user backups and scratch copies.
+*.bak-*
+.tmp/
+
+# Windows noise if the repo is cloned on Windows.
+Thumbs.db
+desktop.ini
+.DS_Store

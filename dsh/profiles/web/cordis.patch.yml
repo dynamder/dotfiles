@@ -1,0 +1,25 @@
+# Profile layer for the Linux web surface: $DSH_HOME/profiles/web/cordis.patch.yml
+#
+# Linux runs `dsh web` (the Windows machine uses the Electron `desktop` profile).
+# The settings pages write this file; the whole profile directory is a junction
+# into the dotfiles repo, so preference changes show up as a git diff.
+#
+# NO shell-lane rows here. The shipped dsh-base already enables bash-sandbox and
+# tool-bash on non-Windows, and the home-level patch adds the Windows brush lane
+# behind `disabled: !!js process.platform !== 'win32'`. The earlier copy of that
+# lane pasted into this file has been removed: it pointed at a Windows brush.exe
+# and would break every shell call on Linux.
+- id: ui-settings-general
+  name: "@deepseek-ai/dsh-client-ui-settings-general"
+  config:
+    welcomeNoticeVersion: 2026-09-28.1
+
+# Linux authenticates with an API key instead of the account login, so the model
+# route is deepseek-official. The key itself never enters the repo: DSH resolves
+# it from $DSH_HOME/.credentials.yaml or DEEPSEEK_API_KEY in the environment.
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-official
+    model: deepseek-flash
+    reasoningEffort: high

@@ -1,0 +1,16 @@
+{
+  "name": "dsh-brush-local",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "brush-backed shell executor for DSH (bash capability seam provider)",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-bash-local": "workspace:^",
+    "@deepseek-ai/dsh-sandbox": "workspace:^"
+  }
+}
