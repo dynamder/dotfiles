@@ -1,0 +1,14 @@
+# dsh --profile acp 专供 nvim。组合顺序：bundle → 本文件 → home cordis.patch.yml
+# home 层仍然优先，所以这里只放 ACP 专属选择。
+
+- id: acp
+  name: '@deepseek-ai/dsh-acp'
+  config:
+    provider: deepseek-official
+    model: deepseek-v4-pro   # 读代码比 flash 稳；在意用量就换回 deepseek-v4-flash
+
+- id: compaction-basic
+  name: '@deepseek-ai/dsh-compaction-basic'
+  config:
+    thresholdRatio: 0.85     # 晚点压，给探索留空间
+    retainRatio: 0.2         # 多留原文，减少"查过的忘了"
