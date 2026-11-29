@@ -5,7 +5,8 @@
 #   ./scripts/sh/dsh.sh --repo . --dsh-home "$HOME/.dsh" --dry-run
 #
 # 只把「配置」纳入版本库：$DSH_HOME 下的 sessions / attachments / cache /
-# storages / dsh-runtimes / .credentials.yaml / profile node_modules 全部留在本机。
+# storages / dsh-runtimes / .credentials.yaml / profile node_modules 与
+# .plugin-manager 全部留在本机。
 # profile 目录整目录链接，因为设置页用原子 rename 重写 cordis.patch.yml，
 # 文件级软链会被 rename 直接替换掉。
 set -euo pipefail
@@ -166,26 +167,123 @@ link_config "$SOURCE_DSH/skills" "$DSH_HOME_DIR/skills" "dsh skills"
 if [ ! -d "$DSH_HOME_DIR/profiles" ] && [ "$DRY_RUN" = 0 ]; then
   mkdir -p -- "$DSH_HOME_DIR/profiles"
 fi
-for profile in desktop web acp headless; do
-  # profile 目录会变成仓库目录，已安装的 node_modules 必须先搬进去，
-  # 否则链接后会“消失”，还得重新跑 dsh plugin install（离线时更麻烦）。
+# 仓库与 live 两侧的 profile 都枚举：仓库是 source of truth；live 有、仓库没有的
+# （DSH 自建的 rescue、自定义名字）只告警跳过，不自动写进仓库。
+collect_profiles() {
+  local dir="$1" entry name
+  [ -d "$dir" ] || return 0
+  for entry in "$dir"/*/; do
+    [ -d "$entry" ] || continue
+    name="$(basename -- "$entry")"
+    case "$name" in
+      node_modules*|*.bak-*) continue ;;
+    esac
+    printf '%s\n' "$name"
+  done
+}
+
+profiles="$( { collect_profiles "$SOURCE_DSH/profiles"; collect_profiles "$DSH_HOME_DIR/profiles"; } | sort -u )"
+if [ -z "$profiles" ]; then
+  warn "no dsh profile directories found"
+fi
+
+for profile in $profiles; do
   live_profile="$DSH_HOME_DIR/profiles/$profile"
   repo_profile="$SOURCE_DSH/profiles/$profile"
-  if [ ! -L "$live_profile" ] && [ -d "$live_profile/node_modules" ] && \
-     [ ! -e "$repo_profile/node_modules" ]; then
-    if [ "$DRY_RUN" = 1 ]; then
-      info "would move installed $profile node_modules into the repo profile"
-    else
-      mv -- "$live_profile/node_modules" "$repo_profile/node_modules"
-      ok "moved installed $profile node_modules into the repo profile"
-    fi
+  if [ ! -d "$repo_profile" ]; then
+    warn "live profile '$profile' has no dsh/profiles/$profile in the repo"
+    warn "  leaving it unlinked; commit that directory to version it, then re-run"
+    continue
   fi
+
+  # profile 目录会变成仓库目录，已安装的 node_modules 与 .plugin-manager 必须
+  # 先搬进去，否则链接后会“消失”，还得重新跑 dsh plugin install（离线时更麻烦）。
+  #
+  # 仓库里可能已有占位 node_modules（只含 dsh-brush-local 链接，来自更早的
+  # 安装器或测试）。这种情况逐项合并，绝不递归删除占位目录：递归删除会跟随
+  # 其中的 junction，把 dsh-brush-local 的源码一起删掉。
+  rollback_whole=()
+  rollback_merges=()
+  if [ ! -L "$live_profile" ]; then
+    for state in node_modules .plugin-manager; do
+      live_state="$live_profile/$state"
+      repo_state="$repo_profile/$state"
+      [ -e "$live_state" ] || continue
+
+      repo_has=0
+      [ -e "$repo_state" ] && repo_has=1
+      placeholder=0
+      if [ "$repo_has" = 1 ]; then
+        if [ -d "$repo_state" ]; then
+          count="$(find "$repo_state" -mindepth 1 -maxdepth 1 -print 2>/dev/null | wc -l | tr -d ' ')"
+          if [ "$count" = 0 ]; then
+            placeholder=1
+          elif [ "$state" = node_modules ]; then
+            nonbrush="$(find "$repo_state" -mindepth 1 -maxdepth 1 ! -name dsh-brush-local -print 2>/dev/null)"
+            [ -z "$nonbrush" ] && placeholder=1
+          fi
+        else
+          placeholder=1
+        fi
+      fi
+      [ "$repo_has" = 1 ] && [ "$placeholder" = 0 ] && continue
+
+      if [ "$DRY_RUN" = 1 ]; then
+        if [ "$placeholder" = 1 ]; then
+          info "would merge installed $profile $state into the placeholder"
+        else
+          info "would move installed $profile $state into the repo profile"
+        fi
+        continue
+      fi
+
+      if [ "$repo_has" = 0 ]; then
+        mv -- "$live_state" "$repo_state"
+        rollback_whole+=("$state")
+        ok "moved installed $profile $state into the repo profile"
+        continue
+      fi
+
+      tmp_list="$(mktemp "${TMPDIR:-/tmp}/dsh-profile.XXXXXX")"
+      find "$live_state" -mindepth 1 -maxdepth 1 -print0 > "$tmp_list"
+      while IFS= read -r -d '' child; do
+        dest="$repo_state/$(basename -- "$child")"
+        [ -e "$dest" ] && continue
+        mv -- "$child" "$dest"
+      done < "$tmp_list"
+      rm -f -- "$tmp_list"
+      rollback_merges+=("$state")
+      ok "merged installed $profile $state into the repo profile"
+    done
+  fi
+
   if ! link_config "$repo_profile" "$live_profile" "dsh profile $profile"; then
     # 运行中的 dsh 会持有 profile 目录（HMR watcher），改名会被拒绝。
-    # 把 node_modules 放回去，保持本机可用，并提示关掉 dsh 后重跑。
-    if [ -d "$repo_profile/node_modules" ] && [ ! -e "$live_profile/node_modules" ]; then
-      mv -- "$repo_profile/node_modules" "$live_profile/node_modules"
-      warn "restored $profile node_modules"
+    # 把搬走的状态放回去，保持本机可用，并提示关掉 dsh 后重跑。
+    if [ "${#rollback_whole[@]}" -gt 0 ]; then
+      for state in "${rollback_whole[@]}"; do
+        if [ -e "$repo_profile/$state" ] && [ ! -e "$live_profile/$state" ]; then
+          mv -- "$repo_profile/$state" "$live_profile/$state"
+          warn "restored $profile $state"
+        fi
+      done
+    fi
+    if [ "${#rollback_merges[@]}" -gt 0 ]; then
+      for state in "${rollback_merges[@]}"; do
+        mkdir -p -- "$live_profile/$state"
+        tmp_list="$(mktemp "${TMPDIR:-/tmp}/dsh-profile.XXXXXX")"
+        find "$repo_profile/$state" -mindepth 1 -maxdepth 1 -print0 > "$tmp_list" 2>/dev/null || true
+        while IFS= read -r -d '' child; do
+          base="$(basename -- "$child")"
+          if [ "$state" = node_modules ] && [ "$base" = dsh-brush-local ]; then
+            continue
+          fi
+          [ -e "$live_profile/$state/$base" ] && continue
+          mv -- "$child" "$live_profile/$state/$base"
+        done < "$tmp_list"
+        rm -f -- "$tmp_list"
+        warn "restored $profile $state"
+      done
     fi
     warn "could not replace $live_profile while it is in use - close dsh and re-run the installer"
   fi
