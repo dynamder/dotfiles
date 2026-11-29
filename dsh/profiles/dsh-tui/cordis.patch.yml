@@ -1,4 +1,28 @@
-# Your patch layer for this dsh profile, applied after every bundle layer:
-# a top-level YAML array of loader patch entries (id-targeted config
-# overrides, disables, and insert lists; `!!js` expressions allowed).
-[]
+# dsh-tui 的 agent 组合走 registry，不是 Loader 里的 preset 行：
+# 随包 preset 由 TUI 进程内的 registerBundledPresets() 从
+# @deepseek-ai/dsh-web-app/presets/*.patch.yml 读成数据注册，所以 home 层
+# `- id: preset-standard` 这类按 id 的整段覆盖在 dst 里没有目标（只会得到
+# "patch: entry ... not found" 告警）。
+#
+# 这里只补“席位”：插入与 home 覆盖同 id 的声明行。TUI 看到该 id 已被声明就
+# 跳过内建定义（bundled-presets.js 的 declared 集合），随后 home 层按 id 整段
+# 替换 config。于是 dst 与 desktop/web 共用同一份工具/预设策略，dst 只是前端。
+#
+# 前提：home 层（~/.dsh/cordis.patch.yml → dsh/cordis.patch.yml）必须存在且
+# 带 preset-* 覆盖；缺失时这里只剩空壳 preset（没有工具），不会静默回退。
+- insert:
+    - id: preset-standard
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: standard
+        plugins: []
+    - id: preset-ptc
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ptc
+        plugins: []
+    - id: preset-cordis
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: cordis
+        plugins: []

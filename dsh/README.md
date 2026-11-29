@@ -42,15 +42,15 @@ home 层优先级最高，但**设置页只写 profile 层**。
 结论：**策略放 home，偏好放 profile**。界面偏好因此按平台各存一份，不跨机同步；
 策略（预设、委托深度、shell 车道）两台机器完全一致。
 
-> **dsh-TUI 的例外**：TUI 的 standard / ptc / cordis 预设由
-> `@deepseek-ai/dsh-web-app/presets/*.patch.yml` 在 TUI 进程内用
-> `registerBundledPresets()` 注册，不是 Loader 里的 `preset-*` 行。home 层对
-> `preset-standard` 等整段覆盖依赖“先有同 id 的 Loader 行”，所以在 TUI 里
-> **不生效**；TUI 仍使用随包的默认工具集（Windows 上是 `pwsh` 工具 + brush
-> 后端，而不是 home 里写的 `tool-pwsh: disabled` + `tool-bash`）。只有顶层的
-> `pwsh-sandbox` / `brush-local` 行会生效。要让 TUI 用 dotfiles 的工具策略，
-> 需要 TUI 的 `preset-patch` 行或一个自带 preset 声明的自定义 bundle；改
-> home 层的 `preset-*` 行没有用。
+> **dsh-TUI 的 preset 席位**：TUI 的 standard / ptc / cordis 不是 Loader 里的
+> `preset-*` 行——它在进程内用 `registerBundledPresets()` 把
+> `@deepseek-ai/dsh-web-app/presets/*.patch.yml` 读成数据注册。home 层
+> `- id: preset-standard` 这种“按 id 整段覆盖”因此没有目标。所以
+> `profiles/dsh-tui/cordis.patch.yml` 只做一件事：给 standard / ptc / cordis
+> 各 `insert` 一个同 id 的空声明（“席位”）。TUI 看到该 id 已声明就跳过内建
+> 定义，随后 home 层整段替换 config —— 工具/预设策略仍然只在 home 层写一份，
+> dst 与 desktop/web 完全一致。席位是空壳：home 层缺失时 preset 会没有工具
+> （刻意的失败可见，不会静默回退到随包默认值）。
 
 ## 两个平台怎么分工
 
@@ -169,18 +169,26 @@ DSH_HOME=/path/to/test-home dsh --profile web --dump-config
 1. `brush-local` 之前的行是否带 `disabled: !!js process.platform !== 'win32'`；
 2. 没有 “patch 未匹配到条目” 的 stderr 告警（说明 Linux 上引用的都是存在的行）；
 3. 启动后 shell 工具可用：Windows 走 brush，Linux 走 `bash-sandbox`；
-4. 在设置页改一个值，`git status` 里只应出现预期 entry 的改动，且 profile 目录
+4. dst：`dsh --profile dsh-tui --dump-config` 里 `preset-standard` 的
+   `tool-bash` 应为启用、`tool-pwsh` 为 `disabled: true`，且没有
+   `patch: entry "preset-*" not found`；
+5. 在设置页改一个值，`git status` 里只应出现预期 entry 的改动，且 profile 目录
    仍然是 junction（Windows：`Get-Item <path> | Select LinkType,Target`）。
 
 ## 升级 DSH 时的注意事项
 
 home 层的 `preset-standard` / `preset-ptc` / `preset-cordis` / `preset-godot`
 是**整段重述**（补丁按行 id 替换整个 config，不做深合并）。当前对齐的是
-`@deepseek-ai/dsh-* 0.2.0-rc.2`。升级 DSH 后：
+`@deepseek-ai/dsh-* 0.2.2-rc.5`。升级 DSH 后：
 
 1. 对比新版本 `@deepseek-ai/dsh-web-app/presets/*.patch.yml` 与这里的声明；
-2. 差异按需搬回来（尤其是新增/改名的 tool 行）；
-3. 两台机器一起升级，再各自跑一次 `--dump-config`。
+2. 差异按需搬回来（尤其是新增/改名的 tool 行）。刻意保留的差异：
+   `tool-bash` 启用 / `tool-pwsh` 禁用、delegation 的 `maxDepth` /
+   `agentOptions` / 关 `tool-workflow`、cordis 的 persona suffix、
+   standard/ptc 关 `tool-plugin-manager`；
+3. `profiles/dsh-tui` 的席位只认 id，升级时不用动；`dsh --profile dsh-tui
+   --dump-config` 不应出现 `patch: entry "preset-*" not found`；
+4. 两台机器一起升级，再各自跑一次 `--dump-config`。
 
 ## 已知取舍
 
