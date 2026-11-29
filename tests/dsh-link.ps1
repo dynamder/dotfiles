@@ -74,7 +74,13 @@ if ($patchItem.LinkType) {
     Check 'home patch fell back to a copy with identical bytes' ((Get-Content -Raw -LiteralPath $homePatch) -eq (Get-Content -Raw -LiteralPath (Join-Path $repoRoot 'dsh\cordis.patch.yml')))
 }
 
-foreach ($profileName in @('desktop', 'web', 'acp', 'headless')) {
+# Every profile the repo carries must be linked, not a fixed list: dsh-tui and
+# tui are real profiles too, and a new one added to dsh/profiles/ should be
+# covered without editing this test.
+$repoProfileNames = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'dsh\profiles') -Directory -Force |
+    Where-Object { $_.Name -notlike 'node_modules*' -and $_.Name -notlike '*.bak-*' } |
+    Select-Object -ExpandProperty Name)
+foreach ($profileName in $repoProfileNames) {
     $link = Get-LinkTargetOf (Join-Path $dshHome "profiles\$profileName")
     Check "profile $profileName is linked into the repo" ($null -ne $link -and (Resolve-Path -LiteralPath $link).Path -eq (Resolve-Path -LiteralPath (Join-Path $repoRoot "dsh\profiles\$profileName")).Path)
 }
@@ -89,11 +95,18 @@ Check 'AGENTS.md carries the generated header' ($agentsText.Contains('Generated 
 Check 'AGENTS.md carries the shared body' ($agentsText.Contains('Broken Sandbox'))
 if ($onWindows) {
     Check 'AGENTS.md carries the win32 fragment' ($agentsText.Contains('Bash lane via brush'))
-    $brushLink = Get-LinkTargetOf (Join-Path $dshHome 'profiles\node_modules\dsh-brush-local')
-    Check 'dsh-brush-local is linked on Windows' ($null -ne $brushLink -and (Resolve-Path -LiteralPath $brushLink).Path -eq (Resolve-Path -LiteralPath (Join-Path $repoRoot 'dsh\win32\dsh-brush-local')).Path)
+    # The link must sit in EVERY active profile's node_modules; dsh 0.2.2's
+    # runtime router does not scan the shared profiles root for linked roots,
+    # and the home shell-lane patch applies to every win32 profile.
+    foreach ($profileName in $repoProfileNames) {
+        $brushLink = Get-LinkTargetOf (Join-Path $dshHome "profiles\$profileName\node_modules\dsh-brush-local")
+        Check "dsh-brush-local is linked into the $profileName profile on Windows" ($null -ne $brushLink -and (Resolve-Path -LiteralPath $brushLink).Path -eq (Resolve-Path -LiteralPath (Join-Path $repoRoot 'dsh\win32\dsh-brush-local')).Path)
+    }
 } else {
     Check 'AGENTS.md carries the linux fragment' ($agentsText.Contains('Platform: Linux'))
-    Check 'dsh-brush-local is NOT linked on Linux' ($null -eq (Get-Item -LiteralPath (Join-Path $dshHome 'profiles\node_modules\dsh-brush-local') -Force -ErrorAction SilentlyContinue))
+    foreach ($profileName in $repoProfileNames) {
+        Check "dsh-brush-local is NOT linked in $profileName on Linux" ($null -eq (Get-Item -LiteralPath (Join-Path $dshHome "profiles\$profileName\node_modules\dsh-brush-local") -Force -ErrorAction SilentlyContinue))
+    }
 }
 
 $backupsAfterFirst = @(Get-ChildItem -LiteralPath $dshHome -Filter '*.bak-*' -ErrorAction SilentlyContinue).Count

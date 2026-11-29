@@ -2,6 +2,7 @@
   "name": "dsh-profile-desktop",
   "private": true,
   "dependencies": {
+    "dsh-brush-local": "link:../../win32/dsh-brush-local",
     "dsh-ops": "0.3.0"
   },
   "dsh": {

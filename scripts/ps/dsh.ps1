@@ -207,57 +207,119 @@ $profilesDir = Join-Path $DshHome 'profiles'
 if (-not (Test-Path -LiteralPath $profilesDir)) {
     if (-not $DryRun) { New-Item -ItemType Directory -Path $profilesDir -Force | Out-Null }
 }
-foreach ($profileName in @('desktop', 'web', 'acp', 'headless')) {
+# Link every profile that exists on either side. The repo side is the source of
+# truth (desktop/web/acp/headless/tui/dsh-tui), while the live side also holds
+# profiles DSH created by itself (rescue, custom names). A live profile with no
+# repo copy is left alone and named: the installer must not invent tracked
+# configuration. A profile created after this run needs the installer re-run.
+$profileNames = @()
+$repoProfilesDir = Join-Path $sourceDsh 'profiles'
+if (Test-Path -LiteralPath $repoProfilesDir) {
+    $profileNames += @(Get-ChildItem -LiteralPath $repoProfilesDir -Directory -Force |
+        Where-Object { $_.Name -notlike 'node_modules*' -and $_.Name -notlike '*.bak-*' } |
+        Select-Object -ExpandProperty Name)
+}
+if (Test-Path -LiteralPath $profilesDir) {
+    $profileNames += @(Get-ChildItem -LiteralPath $profilesDir -Directory -Force -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notlike 'node_modules*' -and $_.Name -notlike '*.bak-*' } |
+        Select-Object -ExpandProperty Name)
+}
+$profileNames = @($profileNames | Sort-Object -Unique)
+
+foreach ($profileName in $profileNames) {
     $liveProfile = Join-Path $profilesDir $profileName
     $repoProfile = Join-Path $sourceDsh "profiles/$profileName"
+    if (-not (Test-Path -LiteralPath $repoProfile -PathType Container)) {
+        Write-Warn "live profile '$profileName' has no dsh/profiles/$profileName in the repo"
+        Write-Warn "  leaving it unlinked; commit that directory to version it, then re-run"
+        continue
+    }
     # The profile directory becomes the repo directory, so installed packages
-    # must move with it; otherwise linking would hide node_modules and the app
-    # would need a fresh "dsh plugin install" (or fail offline).
-    $liveModules = Join-Path $liveProfile 'node_modules'
-    $repoModules = Join-Path $repoProfile 'node_modules'
+    # and plugin-manager state must move with it; otherwise linking would hide
+    # them and the app would need a fresh "dsh plugin install" (or fail offline).
     $liveIsLink = $false
     $liveItem = Get-Item -LiteralPath $liveProfile -Force -ErrorAction SilentlyContinue
     if ($null -ne $liveItem -and $liveItem.LinkType) { $liveIsLink = $true }
-    if (-not $liveIsLink -and (Test-Path -LiteralPath $liveModules -PathType Container) -and
-        -not (Test-Path -LiteralPath $repoModules)) {
-        if ($DryRun) {
-            Write-Info "would move installed $profileName node_modules into the repo profile"
-        } else {
-            Move-Item -LiteralPath $liveModules -Destination $repoModules
-            Write-Ok "moved installed $profileName node_modules into the repo profile"
-        }
-    }
+    $movedStates = @()
     try {
+        if (-not $liveIsLink) {
+            foreach ($stateName in @('node_modules', '.plugin-manager')) {
+                $liveState = Join-Path $liveProfile $stateName
+                $repoState = Join-Path $repoProfile $stateName
+                if (-not (Test-Path -LiteralPath $liveState)) { continue }
+                $repoHasState = Test-Path -LiteralPath $repoState
+                # Earlier installer runs (or the test sandbox) can leave a
+                # placeholder node_modules that holds only the brush-local link.
+                # Treat that as absent: otherwise the real dependencies stay in
+                # the live profile and are hidden by the junction.
+                $repoIsPlaceholder = $false
+                if ($repoHasState) {
+                    $repoItems = @(Get-ChildItem -LiteralPath $repoState -Force -ErrorAction SilentlyContinue)
+                    $repoIsPlaceholder = ($repoItems.Count -eq 0) -or
+                        ($stateName -eq 'node_modules' -and
+                         @($repoItems | Where-Object { $_.Name -ne 'dsh-brush-local' }).Count -eq 0)
+                }
+                if ($repoHasState -and -not $repoIsPlaceholder) { continue }
+                if ($DryRun) {
+                    if ($repoIsPlaceholder) {
+                        Write-Info "would merge installed $profileName $stateName into the placeholder"
+                    } else {
+                        Write-Info "would move installed $profileName $stateName into the repo profile"
+                    }
+                    continue
+                }
+                if (-not $repoHasState) {
+                    Move-Item -LiteralPath $liveState -Destination $repoState
+                    $movedStates += [pscustomobject]@{ Name = $stateName; Whole = $true; Items = @() }
+                    Write-Ok "moved installed $profileName $stateName into the repo profile"
+                    continue
+                }
+                # Merge the placeholder item by item. NEVER delete it with
+                # Remove-Item -Recurse: the placeholder contains the
+                # dsh-brush-local junction into the repo, and recursive deletion
+                # follows junctions on Windows, wiping the plugin source.
+                $mergedItems = @()
+                foreach ($child in @(Get-ChildItem -LiteralPath $liveState -Force)) {
+                    $dest = Join-Path $repoState $child.Name
+                    if (Test-Path -LiteralPath $dest) { continue }
+                    Move-Item -LiteralPath $child.FullName -Destination $dest
+                    $mergedItems += $child.Name
+                }
+                $movedStates += [pscustomobject]@{ Name = $stateName; Whole = $false; Items = $mergedItems }
+                Write-Ok "merged installed $profileName $stateName into the repo profile"
+            }
+        }
         Install-Link -Source $repoProfile `
                      -Target $liveProfile `
                      -Label "dsh profile $profileName" -DryRun:$DryRun
     } catch {
         # A running DSH keeps an HMR watcher on the profile directory, so Windows
-        # refuses the rename. Put node_modules back and leave the live profile
-        # untouched; the home layer already carries the policy.
-        if ((Test-Path -LiteralPath $repoModules -PathType Container) -and
-            -not (Test-Path -LiteralPath $liveModules)) {
-            Move-Item -LiteralPath $repoModules -Destination $liveModules
-            Write-Warn "restored $profileName node_modules"
+        # refuses the rename. Put the moved state back and leave the live
+        # profile untouched; the home layer already carries the policy.
+        foreach ($state in $movedStates) {
+            $liveState = Join-Path $liveProfile $state.Name
+            $repoState = Join-Path $repoProfile $state.Name
+            if ($state.Whole) {
+                if ((Test-Path -LiteralPath $repoState) -and -not (Test-Path -LiteralPath $liveState)) {
+                    Move-Item -LiteralPath $repoState -Destination $liveState
+                    Write-Warn "restored $profileName $($state.Name)"
+                }
+            } else {
+                if (-not (Test-Path -LiteralPath $liveState)) {
+                    New-Item -ItemType Directory -Path $liveState -Force | Out-Null
+                }
+                foreach ($item in $state.Items) {
+                    $src = Join-Path $repoState $item
+                    if (Test-Path -LiteralPath $src) {
+                        Move-Item -LiteralPath $src -Destination (Join-Path $liveState $item)
+                    }
+                }
+                Write-Warn "restored $profileName $($state.Name)"
+            }
         }
         Write-Warn "could not replace $liveProfile while it is in use"
         Write-Warn "  close DSH, then re-run the installer to finish linking $profileName"
     }
-}
-
-if ($onWindows) {
-    $nodeModules = Join-Path $profilesDir 'node_modules'
-    if (-not (Test-Path -LiteralPath $nodeModules)) {
-        if (-not $DryRun) { New-Item -ItemType Directory -Path $nodeModules -Force | Out-Null }
-    }
-    Install-Link -Source (Join-Path $sourceDsh 'win32/dsh-brush-local') `
-                 -Target (Join-Path $nodeModules 'dsh-brush-local') `
-                 -Label 'dsh-brush-local' -DryRun:$DryRun
-    if (-not $DryRun -and -not (Test-Command 'brush')) {
-        Write-Warn 'brush is not on PATH; the Windows bash lane fails until it is installed'
-    }
-} else {
-    Write-Info 'Linux: dsh-brush-local and dsh-ops are Windows-only and stay uninstalled'
 }
 
 if ($DshNoInstall) {
@@ -267,7 +329,7 @@ if ($DshNoInstall) {
     else { Write-Info 'would run: dsh plugin --profile web install (no dependencies today)' }
 } elseif (-not $onWindows) {
     Write-Info 'Linux: the web profile has no npm dependencies; nothing to install'
-} elseif (Test-Path -LiteralPath (Join-Path $profilesDir 'desktop\node_modules') -PathType Container) {
+} elseif (Test-Path -LiteralPath (Join-Path $profilesDir 'desktop\node_modules/.modules.yaml') -PathType Leaf) {
     Write-Ok 'desktop profile dependencies already present (node_modules kept)'
 } elseif (-not (Test-Command 'dsh')) {
     Write-Warn 'dsh is not on PATH; skipping "dsh plugin --profile desktop install"'
@@ -281,4 +343,35 @@ if ($DshNoInstall) {
     } else {
         Write-Ok 'desktop profile dependencies installed'
     }
+}
+
+# dsh 0.2.2's runtime router only resolves a linked plugin's bare imports when
+# the link sits in the ACTIVE profile's node_modules: linkedProfileRoots() scans
+# <home>/profiles/<profile>/node_modules and never the shared profiles root.
+# A link at the shared root still let the entry name resolve there, which is why
+# the old layout looked healthy and then failed on every nested `import`.
+#
+# The home patch inserts brush-local for every win32 profile, so every profile
+# that can be booted needs its own link; `dsh web`, `dsh tui` and custom profile
+# names all read the same home layer. Enumerate the live profiles instead of a
+# fixed list so copies created by DSH (rescue, custom names) are covered too.
+# A profile created AFTER this run needs the installer re-run, or the home-level
+# row fails to import there.
+if ($onWindows) {
+    $brushSource = Join-Path $sourceDsh 'win32/dsh-brush-local'
+    $brushProfiles = @(Get-ChildItem -LiteralPath $profilesDir -Directory -Force -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -notlike 'node_modules*' -and $_.Name -notlike '*.bak-*' })
+    if ($brushProfiles.Count -eq 0) {
+        Write-Warn 'no dsh profile directories found; brush-local is not linked yet'
+    }
+    foreach ($profileEntry in $brushProfiles) {
+        Install-Link -Source $brushSource `
+                     -Target (Join-Path $profileEntry.FullName 'node_modules/dsh-brush-local') `
+                     -Label "dsh-brush-local ($($profileEntry.Name))" -DryRun:$DryRun
+    }
+    if (-not $DryRun -and -not (Test-Command 'brush')) {
+        Write-Warn 'brush is not on PATH; the Windows bash lane fails until it is installed'
+    }
+} else {
+    Write-Info 'Linux: dsh-brush-local and dsh-ops are Windows-only and stay uninstalled'
 }

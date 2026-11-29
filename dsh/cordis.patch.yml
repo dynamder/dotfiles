@@ -114,6 +114,11 @@
 - insert:
     - id: preset-godot
       name: '@deepseek-ai/dsh-agent-preset'
+      # 预设行由 @deepseek-ai/dsh-web-app bundle 提供；base-only 的 profile（tui 等）
+      # 没有 preset registry，这条 insert 会永远 pending 并每次启动报警。
+      # 只在组合树里存在 registry 行时才挂载：与 profile 名无关，也不依赖服务
+      # 挂载时序（直接查 get('agentPresets') 会先于 registry 挂载而误判）。
+      disabled: !!js "![...loader.entries()].some((e) => e.options?.name === '@deepseek-ai/dsh-agent-preset-registry')"
       config:
         id: godot
         order: 5

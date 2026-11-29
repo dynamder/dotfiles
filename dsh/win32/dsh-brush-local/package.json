@@ -11,6 +11,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/dsh-bash-local": "workspace:^",
-    "@deepseek-ai/dsh-sandbox": "workspace:^"
+    "@deepseek-ai/dsh-sandbox": "workspace:^",
+    "@deepseek-ai/schemastery": "workspace:^"
   }
 }

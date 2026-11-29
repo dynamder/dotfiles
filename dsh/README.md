@@ -10,7 +10,7 @@
 | `profiles/<name>/` | `~/.dsh/profiles/<name>/` | 目录 junction / symlink |
 | `skills/` | `~/.dsh/skills/` | 目录 junction / symlink |
 | `AGENTS.md` + `AGENTS.<平台>.md` | `~/.dsh/AGENTS.md` | 安装时**合成**生成 |
-| `win32/dsh-brush-local/` | `~/.dsh/profiles/node_modules/dsh-brush-local/` | 仅 Windows，目录 junction |
+| `win32/dsh-brush-local/` | `~/.dsh/profiles/<每个 profile>/node_modules/dsh-brush-local/` | 仅 Windows，目录 junction；必须落在**每个活动 profile** 的 node_modules 里（dsh 0.2.2 的 router 只扫描活动 profile） |
 
 | 永不纳管 | 原因 |
 | --- | --- |
@@ -19,6 +19,14 @@
 | `profiles/*/node_modules/`、`profiles/node_modules/`、`.plugin-manager/` | 每台机器自己装 |
 | `profiles/*/*.bak-*` | 安装/恢复备份 |
 | `skills/impeccable/scripts/bin/` | 20 MB 平台二进制，首次运行自动下载 |
+
+Windows 上的 profile 目录链接按**仓库与 live 两侧的 profile 目录**枚举：仓库里有的
+profile（`desktop` / `web` / `acp` / `headless` / `tui` / `dsh-tui`）都会被链接；
+live 有、仓库没有的（DSH 自建的 `rescue`、自定义名字）只告警并跳过，不会被自动
+写进仓库。之后新建 profile 需要重跑一次
+`.\scripts\ps\dsh.ps1 -RepoRoot . -DshHome "$HOME\.dsh"`，否则该 profile 的 brush
+行会导入失败（`dsh-brush-local` 的链接会覆盖所有 live profile，包括 `rescue`）。
+Linux 端所有 profile 都不建这个链接（`brush-local` 行在非 Windows 上被 `!!js` 门控禁用）。
 
 ## 两层补丁：谁能写、谁优先
 
@@ -33,6 +41,16 @@ home 层优先级最高，但**设置页只写 profile 层**。
 
 结论：**策略放 home，偏好放 profile**。界面偏好因此按平台各存一份，不跨机同步；
 策略（预设、委托深度、shell 车道）两台机器完全一致。
+
+> **dsh-TUI 的例外**：TUI 的 standard / ptc / cordis 预设由
+> `@deepseek-ai/dsh-web-app/presets/*.patch.yml` 在 TUI 进程内用
+> `registerBundledPresets()` 注册，不是 Loader 里的 `preset-*` 行。home 层对
+> `preset-standard` 等整段覆盖依赖“先有同 id 的 Loader 行”，所以在 TUI 里
+> **不生效**；TUI 仍使用随包的默认工具集（Windows 上是 `pwsh` 工具 + brush
+> 后端，而不是 home 里写的 `tool-pwsh: disabled` + `tool-bash`）。只有顶层的
+> `pwsh-sandbox` / `brush-local` 行会生效。要让 TUI 用 dotfiles 的工具策略，
+> 需要 TUI 的 `preset-patch` 行或一个自带 preset 声明的自定义 bundle；改
+> home 层的 `preset-*` 行没有用。
 
 ## 两个平台怎么分工
 
@@ -89,6 +107,55 @@ git 里。
 
 home 的 `cordis.patch.yml` 反过来可以文件软链：设置页从不写 home 层
 （`dsh-config-editor`：「Home patches ... are not write targets」）。
+
+## 安装第三方插件被兼容性审计拒绝
+
+如果 `~/.dsh/profiles/node_modules` 是旧运行时（0.1.x / 0.2.0）留下的共享软链场，
+Node 的解析会从活动 profile 一路回退到它。dsh 的安装后审计会据此读到旧版
+`@deepseek-ai/dsh-*` 包（例如 `dsh-agent-presets@0.1.6-alpha.1`、
+`dsh-code-runtime-worker-thread@0.1.5-rc.2`），并以「与当前 runtime 不兼容」拒绝整次
+`dsh plugin ... add`，还会回滚 package.json / lock / node_modules。
+
+处理：把该共享目录改名或删除后重试。当前 runtime 只用安装表 + 活动 profile 自己的
+`node_modules` 解析插件，共享根是历史残留。
+
+## Windows 上的 dsh-TUI（第三方 TUI）
+
+> 两个目录不要混：`dsh/profiles/tui/` 是旧的 `dsh --profile tui` 试验 profile（只有
+> `dsh-base`，没有 TUI bundle）；第三方 TUI 实际用的是 `dsh/profiles/dsh-tui/`。
+
+桌面端自带的 `dsh` 是 Electron 可执行文件（`ELECTRON_RUN_AS_NODE=1`）。它的 Node 模式
+在 Windows 上没有可交互 stdin：`process.stdin.isTTY` 为空、`setRawMode` 不存在，所以
+`dsh --profile dsh-tui` 即使在 alacritty / Windows Terminal 里也会报 Ink 的
+`Raw mode is not supported`；profile 里没装 TUI bundle 时则直接静默挂起（只启动 base）。
+
+TUI 必须由**磁盘上的 Node 版 dsh** 当宿主（TUI 的 host-entry 会进程内挂载 DSH）：
+
+1. `npm install -g @deepseek-ai/dsh@0.2.2-rc.5`（与 TUI 主验证线对齐）；
+2. `dsh plugin --profile dsh-tui add @deepseek-harness-tui/dsh-tui@0.20.2`；
+3. 用 `dsh-tui.cmd` 启动：把 `%APPDATA%\npm` 放到 PATH 最前，再运行
+   `%USERPROFILE%\.dsh\profiles\dsh-tui\node_modules\@deepseek-harness-tui\dsh-tui\bin\dsh-tui.js`。
+   本机这个 shim 在 `%APPDATA%\npm\dsh-tui.cmd`（`dst.cmd` 同）。它让 TUI 的
+   `findHostDsh` 先看到全局 Node dsh，而不是桌面端的 `.cmd`。
+
+`~/.dsh/profiles/dsh-tui/` 整目录链接到本仓库的 `dsh/profiles/dsh-tui/`：
+`package.json`、`pnpm-lock.yaml`、`cordis.patch.yml` 等跟着仓库走，
+`node_modules/` 与 `.plugin-manager/` 按 `.gitignore` 留在本机。安装器的
+profile 步骤会枚举仓库与 live 两侧的所有 profile，所以 `dsh-tui` 不需要再
+加进硬编码列表；live 有、仓库没有的 profile（例如 DSH 自建的 `rescue`）会
+被点名跳过，不会被偷偷链接进仓库。
+
+> 也可以直接用 TUI 官方的 Windows 单文件安装器。它自带 Node 运行时和一套 DSH，
+> 不读 `~/.dsh/profiles/dsh-tui` 的这套链接，因此**不会跟随 dotfiles**；本机用的是
+> 上面的 npm/profile 方式。若改用单文件安装器，需要另外迁移它的配置才能纳入仓库。
+
+**Alacritty 里方向键变成 `[A` / `[B` 字面文本**：dsh-TUI 0.20.2 在原生 Windows 上无条件
+发 `DECSET 9001`（win32-input-mode），而 Alacritty 的 Windows 控制台层不提供该输入记录
+契约；箭头仍是经典 `ESC[A`，被 9001 的拆分/挂起逻辑吃掉了 ESC。这不是终端配置问题。
+上游对 Neovim `:terminal` 的同类症状（#1624 / PR #1630）已用宿主检测 + 环境逃生门修复，
+但 Alacritty 还没进检测名单。本机的 `dsh-tui.cmd` 检测到 `ALACRITTY_*` 时会自动设置
+`DSH_TUI_DISABLE_WIN32_INPUT_MODE=1`；代价是该终端下 Shift+Enter 不再区分（用 Ctrl+J
+换行）。Windows Terminal 保留 9001，不受影响。
 
 ## 验证
 
