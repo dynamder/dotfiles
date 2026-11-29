@@ -23,3 +23,11 @@
     provider: deepseek-official
     model: deepseek-flash
     reasoningEffort: high
+- id: subagent-model-selection-settings
+  name: "@deepseek-ai/dsh-tool-subagent/model-selection-settings"
+  config:
+    enabled: false
+    allowedModels: []
+    defaultModel:
+      provider: deepseek-official
+      model: deepseek-flash

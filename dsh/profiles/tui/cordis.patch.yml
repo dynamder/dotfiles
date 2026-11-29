@@ -1,0 +1,13 @@
+# Profile layer for the TUI surface: $DSH_HOME/profiles/tui/cordis.patch.yml
+#
+# 只放 TUI 侧的 DSH 偏好。跨平台策略（预设、子代理深度、shell 车道）继续由
+# home 层 ~/.dsh/cordis.patch.yml 覆盖，不用在这里重复。
+#
+# web profile 里的 ui-settings-general 属于 Web 前端，不要抄过来；
+# TUI 自己的界面偏好存在 ~/.dsh-tui/settings.json，也不在这里。
+- id: agent-default-model
+  name: "@deepseek-ai/dsh-agent-default-model"
+  config:
+    provider: deepseek-official
+    model: deepseek-flash
+    reasoningEffort: high

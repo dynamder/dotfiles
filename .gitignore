@@ -13,3 +13,6 @@ dsh.bak-*
 
 # local scratch (baseline dumps, ad-hoc backups); never part of the config
 .tmp/
+
+# dsh 插件管理器的运行日志（pnpm 输出），由 profile 安装过程生成
+.plugin-manager/
