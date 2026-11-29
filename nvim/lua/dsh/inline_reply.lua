@@ -172,6 +172,7 @@ local function apply_entry_highlights(entry)
   api.nvim_set_hl(0, g.code, { bg = entry.bg, fg = code })
   api.nvim_set_hl(0, g.hint, { bg = entry.bg, fg = border, italic = true })
   api.nvim_set_hl(0, g.sel, { bg = entry.bg })
+  entry.ansi_count = 0
 end
 
 local function clear_extmark(entry)
@@ -282,7 +283,8 @@ local function ansi_style_group(entry, style)
   if cached then
     return cached
   end
-  local name = entry.groups.ansi .. tostring(#entry.ansi_groups + 1)
+  entry.ansi_count = (entry.ansi_count or 0) + 1
+  local name = entry.groups.ansi .. tostring(entry.ansi_count)
   api.nvim_set_hl(0, name, {
     bg = entry.bg,
     fg = style.fg or entry.fg,
@@ -750,6 +752,7 @@ local function new_entry(data)
     render = nil,
     reply = nil,
     timer = nil,
+    ansi_count = 0,
   }
   apply_entry_highlights(entry)
   table.insert(state.entries, entry)
