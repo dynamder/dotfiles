@@ -584,7 +584,6 @@ local function install_prompt()
     table.insert(
       sections,
       "Answer in the same natural language as the user's request. "
-        .. "If the user writes in Chinese, respond in Chinese; do not switch to English unless asked. "
         .. "Keep code identifiers, paths, and command names as they are."
     )
 
