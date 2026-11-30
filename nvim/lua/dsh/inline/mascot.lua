@@ -19,17 +19,19 @@ local NATIVE_WIDTH = data.width
 local NATIVE_ROWS = math.floor(data.height / 2)
 local MIN_ROWS = math.min(8, NATIVE_ROWS)
 local CONTENT_MIN = 24
-local TAIL_WIDTH = 14
-local TAIL_ROWS = 6
+local TAIL_WIDTH = 18
+local TAIL_ROWS = 7
 local TAIL_TICK = 120
-local TAIL_SWAY = { -2, -1, 0, 1, 2, 1, 0, -1 }
-local TAIL_BODY = {
-  "....BB..BB....",
-  "..BBBBBBBBBB..",
-  ".BBBBBBBBBBBB.",
-  "..BBBBBBBBBB..",
-  "....BBBBBB....",
-  ".....BBBB.....",
+local TAIL_FRAMES = 12
+local TAIL_FLUKE = {
+  "###........###",
+  "#####....#####",
+  "##############",
+  "##############",
+  "..##########..",
+  "...########...",
+  ".....####.....",
+  "......##......",
 }
 
 M.native_rows = NATIVE_ROWS
@@ -37,7 +39,7 @@ M.min_rows = MIN_ROWS
 M.max_rows = NATIVE_ROWS
 M.tail_width = TAIL_WIDTH
 M.tail_rows = TAIL_ROWS
-M.tail_frames = #TAIL_SWAY
+M.tail_frames = TAIL_FRAMES
 M.gutter = NATIVE_WIDTH + 1
 
 function M.enabled()
@@ -219,7 +221,7 @@ local function tail_specs(index)
     return cached
   end
 
-  local dx = TAIL_SWAY[index] or 0
+  local phase = 2 * math.pi * (((index - 1) % TAIL_FRAMES)) / TAIL_FRAMES
   local height = TAIL_ROWS * 2
   local body = {}
   local function set(x, y)
@@ -228,16 +230,28 @@ local function tail_specs(index)
     end
   end
 
-  for y, row in ipairs(TAIL_BODY) do
-    for x = 1, #row do
-      if row:sub(x, x) == "B" then
-        set(x - 1 + dx, y - 1)
+  local base_y = 5
+  local u_base = base_y / (height - 1)
+  local base_x = 9 + 4.0 * math.sin(phase - u_base * 2.6) * (u_base ^ 1.2)
+  local tilt = math.sin(phase - 2.0) * 2.4
+
+  -- Fluke: the top rows tilt around the base while the stem below stays put.
+  for fy, row in ipairs(TAIL_FLUKE) do
+    local y = height - #TAIL_FLUKE + fy - 1
+    local shift = math.floor(tilt * (fy - (#TAIL_FLUKE - 1)) / 2.5 + 0.5)
+    for fx = 1, #row do
+      if row:sub(fx, fx) == "#" then
+        local x = math.floor(base_x - 7 + (fx - 1) + 0.5 + shift)
+        set(x, y)
       end
     end
   end
-  -- Stem stays put while the fluke above it sways.
-  for y = 5, height - 1 do
-    for x = 6, 7 do
+
+  -- Stem: a traveling sine wave, anchored at the bottom.
+  for y = 0, base_y + 2 do
+    local u = y / (height - 1)
+    local xc = 9 + 4.0 * math.sin(phase - u * 2.6) * (u ^ 1.2)
+    for x = math.floor(xc - 1 + 0.5), math.floor(xc + 0.5 + 0.5) do
       set(x, y)
     end
   end
@@ -257,14 +271,16 @@ local function tail_specs(index)
         local edge = not solid(x - 1, y) or not solid(x + 1, y) or not solid(x, y - 1) or not solid(x, y + 1)
         if edge then
           line[x + 1] = data.palette.B or "#252e66"
-        elseif y <= 1 then
+        elseif y >= height - 1 then
+          line[x + 1] = data.palette.I or data.palette.a or "#82d9ff"
+        elseif y >= height - 2 and (x + y) % 5 == 0 then
           line[x + 1] = data.palette.I or data.palette.a or "#82d9ff"
         else
           line[x + 1] = data.palette.A or "#465ba1"
         end
       end
     end
-    grid[y + 1] = line
+    grid[height - y] = line
   end
 
   local out = {}
@@ -377,7 +393,7 @@ end
 function M.tail_current(entry)
   local started = entry.started or vim.uv.hrtime()
   local elapsed = math.max(0, (vim.uv.hrtime() - started) / 1e6)
-  local count = #TAIL_SWAY
+  local count = TAIL_FRAMES
   local index = math.floor(elapsed / TAIL_TICK) % count + 1
   local delay = TAIL_TICK - (elapsed % TAIL_TICK)
   return index, delay
