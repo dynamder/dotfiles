@@ -104,18 +104,51 @@ local function now_ms()
   return uv.hrtime() / 1e6
 end
 
+local function blank_card_line(entry, content_width)
+  return card.reply_chunks(entry, "", entry.groups.reply, content_width)
+end
+
+---Stable card layout: when the mascot is enabled every card reserves the left
+---rail and at least `mascot.min_rows` rows, regardless of which card currently
+---owns the animation. That keeps switching/scrolling from reflowing the block.
+local function build_card_lines(entry, content, content_width, reserve, whale_rows)
+  if not reserve then
+    entry.mascot_rows = nil
+    return content
+  end
+
+  local card_height = math.max(#content, whale_rows or mascot.min_rows)
+  local offset = math.max(0, math.floor((card_height - #content) / 2))
+  local rail = string.rep(" ", mascot.gutter)
+  local lines = {}
+
+  for row = 1, card_height do
+    local line = { { rail, entry.groups.reply } }
+    local index = row - offset
+    if index >= 1 and index <= #content then
+      vim.list_extend(line, content[index])
+    else
+      vim.list_extend(line, blank_card_line(entry, content_width))
+    end
+    lines[row] = line
+  end
+
+  entry.mascot_rows = whale_rows
+  return lines
+end
+
 local function render_entry(entry)
   if not entry.alive or not api.nvim_buf_is_valid(entry.bufnr) or not api.nvim_buf_is_loaded(entry.bufnr) then
     return
   end
-  clear_extmark(entry)
 
   local text_width = util.reply_text_width(entry.bufnr)
-  local use_mascot = mascot.is_active(entry) and mascot.enabled() and mascot.fits(text_width)
-  local content_width, lines
+  local reserve = mascot.enabled()
+  local content_width = reserve and math.max(12, text_width - 2 - mascot.gutter) or math.max(12, text_width - 2)
+  local content, whale_rows
 
   if entry.reply then
-    if use_mascot then
+    if reserve then
       local layout = entry.layout
       local background = vim.o.background
       local cached = layout
@@ -124,51 +157,64 @@ local function render_entry(entry)
         and layout.text_width == text_width
         and layout.background == background
         and layout.hl_generation == entry.hl_generation
-      local rows, content
+        and layout.reserve == true
       if cached then
-        rows, content_width, content = layout.rows, layout.content_width, layout.lines
+        content_width = layout.content_width
+        content = layout.lines
+        whale_rows = layout.rows
       else
-        content_width = math.max(12, text_width - 2 - mascot.gutter)
         content = render.content(entry, entry.reply, content_width)
-        rows = mascot.rows_for(#content, text_width) or mascot.min_rows
+        whale_rows = mascot.rows_for(#content, text_width) or mascot.min_rows
         entry.layout = {
           reply = entry.reply,
           label = entry.label,
           text_width = text_width,
           background = background,
           hl_generation = entry.hl_generation,
-          rows = rows,
+          reserve = true,
+          rows = whale_rows,
           content_width = content_width,
           lines = content,
         }
       end
-      local anim, index = mascot.current(entry)
-      lines = mascot.compose(entry, anim, index, rows, content, content_width)
     else
-      content_width = math.max(12, text_width - 2)
-      lines = render.content(entry, entry.reply, content_width)
+      content = render.content(entry, entry.reply, content_width)
+      entry.layout = nil
     end
   else
-    if use_mascot then
-      content_width = math.max(12, text_width - 2 - mascot.gutter)
-      local content = card.build_status_lines(entry, content_width)
-      local rows = mascot.rows_for(#content, text_width) or mascot.min_rows
-      local anim, index = mascot.current(entry)
-      lines = mascot.compose(entry, anim, index, rows, content, content_width)
-    else
-      content_width = math.max(12, text_width - 2)
-      lines = card.build_status_lines(entry, content_width)
+    content = card.build_status_lines(entry, content_width)
+    if reserve then
+      whale_rows = mascot.rows_for(#content, text_width) or mascot.min_rows
     end
   end
 
+  local lines = build_card_lines(entry, content, content_width, reserve, whale_rows)
+
   local count = api.nvim_buf_line_count(entry.bufnr)
   local line = math.min(math.max(entry.anchor, 1), count)
-  local ok, id = pcall(api.nvim_buf_set_extmark, entry.bufnr, state.ns, line - 1, 0, {
+  local opts = {
     virt_lines = lines,
     virt_lines_above = vim.g.dsh_inline_reply_side == "above",
-  })
-  if ok then
-    entry.extmark = id
+  }
+
+  if entry.extmark then
+    opts.id = entry.extmark
+    local ok, id = pcall(api.nvim_buf_set_extmark, entry.bufnr, state.ns, line - 1, 0, opts)
+    if ok then
+      entry.extmark = id
+    else
+      clear_extmark(entry)
+      opts.id = nil
+      local ok2, id2 = pcall(api.nvim_buf_set_extmark, entry.bufnr, state.ns, line - 1, 0, opts)
+      if ok2 then
+        entry.extmark = id2
+      end
+    end
+  else
+    local ok, id = pcall(api.nvim_buf_set_extmark, entry.bufnr, state.ns, line - 1, 0, opts)
+    if ok then
+      entry.extmark = id
+    end
   end
   entry.virt_height = #lines
 end
@@ -323,6 +369,7 @@ local function new_entry(data)
     hl_generation = 0,
     mascot = { anim = "thinking", started = now_ms() },
     mascot_frame_key = nil,
+    mascot_rows = nil,
     virt_height = 0,
   }
   card.apply_entry_highlights(entry)
@@ -474,7 +521,14 @@ local function install_autocmds()
       mascot.refresh()
     end,
   })
-  api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "WinScrolled", "WinEnter", "BufEnter" }, {
+  api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI", "WinScrolled" }, {
+    group = group,
+    callback = function()
+      mascot.on_scroll()
+      mascot.debounce_refresh()
+    end,
+  })
+  api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, {
     group = group,
     callback = function()
       mascot.debounce_refresh()
@@ -549,7 +603,6 @@ function M.setup()
     entries = function()
       return state.entries
     end,
-    render = render_entry,
   })
   install_prompt()
   install_autocmds()
