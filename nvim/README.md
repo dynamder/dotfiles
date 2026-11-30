@@ -21,3 +21,7 @@
   由 `whale_girl_frames.lua` 内嵌。
 - `lazy-lock.json` — 插件版本锁定，请随提交一起更新
 - `lazyvim.json` — 已启用的 LazyVim extras
+
+## 已知问题
+
+- 长 inline 回复/表格使用 `virt_lines`。Neovim 的滚动按 buffer line 走，虚拟块会整块跳走，无法像普通文本一样逐行滚动；`smoothscroll` 也无效。短内容不受影响，长表格目前只能一次性看当前可见部分。

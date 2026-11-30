@@ -19,17 +19,25 @@ local NATIVE_WIDTH = data.width
 local NATIVE_ROWS = math.floor(data.height / 2)
 local MIN_ROWS = math.min(8, NATIVE_ROWS)
 local CONTENT_MIN = 24
-local TAIL_WIDTH = 10
+local TAIL_WIDTH = 14
 local TAIL_ROWS = 6
-local TAIL_X = 18
-local TAIL_Y = 18
 local TAIL_TICK = 120
+local TAIL_SWAY = { -2, -1, 0, 1, 2, 1, 0, -1 }
+local TAIL_BODY = {
+  "....BB..BB....",
+  "..BBBBBBBBBB..",
+  ".BBBBBBBBBBBB.",
+  "..BBBBBBBBBB..",
+  "....BBBBBB....",
+  ".....BBBB.....",
+}
 
 M.native_rows = NATIVE_ROWS
 M.min_rows = MIN_ROWS
 M.max_rows = NATIVE_ROWS
 M.tail_width = TAIL_WIDTH
 M.tail_rows = TAIL_ROWS
+M.tail_frames = #TAIL_SWAY
 M.gutter = NATIVE_WIDTH + 1
 
 function M.enabled()
@@ -202,19 +210,67 @@ end
 
 local tail_specs_cache = {}
 
----A 10x12 crop of the sprite's tail, rendered as 10x6 half-block cells.
+---A vertical whale-tail figure built from the sprite palette. The fluke sways
+---left/right while the stem stays anchored, so the waiting indicator reads as
+---a tail wag instead of a cropped character fragment.
 local function tail_specs(index)
   local cached = tail_specs_cache[index]
   if cached then
     return cached
   end
 
-  local source = frame_rows("idle", index) or frame_rows("idle", 1) or {}
-  local out = {}
+  local dx = TAIL_SWAY[index] or 0
+  local height = TAIL_ROWS * 2
+  local body = {}
+  local function set(x, y)
+    if x >= 0 and x < TAIL_WIDTH and y >= 0 and y < height then
+      body[y * TAIL_WIDTH + x] = true
+    end
+  end
 
+  for y, row in ipairs(TAIL_BODY) do
+    for x = 1, #row do
+      if row:sub(x, x) == "B" then
+        set(x - 1 + dx, y - 1)
+      end
+    end
+  end
+  -- Stem stays put while the fluke above it sways.
+  for y = 5, height - 1 do
+    for x = 6, 7 do
+      set(x, y)
+    end
+  end
+
+  local function solid(x, y)
+    if x < 0 or x >= TAIL_WIDTH or y < 0 or y >= height then
+      return false
+    end
+    return body[y * TAIL_WIDTH + x] == true
+  end
+
+  local grid = {}
+  for y = 0, height - 1 do
+    local line = {}
+    for x = 0, TAIL_WIDTH - 1 do
+      if solid(x, y) then
+        local edge = not solid(x - 1, y) or not solid(x + 1, y) or not solid(x, y - 1) or not solid(x, y + 1)
+        if edge then
+          line[x + 1] = data.palette.B or "#252e66"
+        elseif y <= 1 then
+          line[x + 1] = data.palette.I or data.palette.a or "#82d9ff"
+        else
+          line[x + 1] = data.palette.A or "#465ba1"
+        end
+      end
+    end
+    grid[y + 1] = line
+  end
+
+  local out = {}
   for r = 0, TAIL_ROWS - 1 do
-    local top = source[TAIL_Y + r * 2 + 1] or ""
-    local bottom = source[TAIL_Y + r * 2 + 2] or ""
+    local top = grid[r * 2 + 1]
+    local bottom = grid[r * 2 + 2]
     local runs = {}
 
     local function push(char, fg, bg)
@@ -227,8 +283,8 @@ local function tail_specs(index)
     end
 
     for x = 1, TAIL_WIDTH do
-      local top_color = data.palette[top:sub(TAIL_X + x, TAIL_X + x)]
-      local bottom_color = data.palette[bottom:sub(TAIL_X + x, TAIL_X + x)]
+      local top_color = top[x]
+      local bottom_color = bottom[x]
       if top_color and bottom_color then
         push("▀", top_color, bottom_color)
       elseif top_color then
@@ -321,7 +377,7 @@ end
 function M.tail_current(entry)
   local started = entry.started or vim.uv.hrtime()
   local elapsed = math.max(0, (vim.uv.hrtime() - started) / 1e6)
-  local count = #data.animations.idle
+  local count = #TAIL_SWAY
   local index = math.floor(elapsed / TAIL_TICK) % count + 1
   local delay = TAIL_TICK - (elapsed % TAIL_TICK)
   return index, delay
@@ -598,9 +654,11 @@ local function do_update(entry, anim, index)
       close_float()
       return
     end
-    row = geom.visible_bottom - rows + 1
+    row = math.min(geom.visible_bottom - rows + 1, geom.card_bottom - rows + 1)
     row = math.max(row, geom.card_top, geom.visible_top)
-    col = (geom.col - 1) + math.floor((M.gutter - width) / 2)
+    local rail_start = geom.col - 1
+    col = rail_start + math.floor((M.gutter - width) / 2)
+    col = math.max(rail_start, math.min(col, rail_start + M.gutter - width))
   else
     width = NATIVE_WIDTH
     rows = M.max_rows
@@ -635,7 +693,7 @@ local function do_update(entry, anim, index)
     return
   end
 
-  local float = ensure_float(entry, width, rows, row, col)
+  local float = ensure_float(entry, width, rows, row - 1, col)
   if not float then
     return
   end
@@ -658,15 +716,15 @@ local function do_update(entry, anim, index)
     float.key = key
   end
 
-  if float.row ~= row or float.col ~= col or float.width ~= width or float.rows ~= rows then
+  if float.row ~= row - 1 or float.col ~= col or float.width ~= width or float.rows ~= rows then
     pcall(api.nvim_win_set_config, float.win, {
       relative = "editor",
-      row = row,
+      row = row - 1,
       col = col,
       width = width,
       height = rows,
     })
-    float.row, float.col = row, col
+    float.row, float.col = row - 1, col
   end
 end
 
