@@ -1,8 +1,8 @@
 # dotfiles
 
-我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 写中文文档，也接 Rust / Zig 的开发**（`rust-ts-mode` + `eglot`、`zig-ts-mode` + `zls`）。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略。
+我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 写中文文档，也接 Rust / Zig 的开发**（`rust-ts-mode` + `eglot`、`zig-ts-mode` + `zls`）。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略；终端里看 markdown 用 **leaf**，配色和 Emacs 侧同源。
 
-三套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
+四套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
 
 ## 目录结构
 
@@ -16,7 +16,8 @@ dotfiles/
 │   │   ├── deps.ps1     # 外部依赖（ripgrep / fd / pandoc / lazygit / mermaid-cli）
 │   │   ├── nvim.ps1     # 链接 nvim 并恢复 lazy 插件
 │   │   ├── emacs.ps1    # 链接 emacs（Windows 上两个位置）
-│   │   └── dsh.ps1      # 链接 dsh 配置并合成 AGENTS.md
+│   │   ├── dsh.ps1      # 链接 dsh 配置并合成 AGENTS.md
+│   │   └── leaf.ps1     # 链接 leaf 配置（config.toml + themes/）
 │   └── sh/              # 与 ps/ 一一对应的 bash 实现
 ├── LICENSE
 ├── tests/
@@ -39,21 +40,24 @@ dotfiles/
 │   ├── profiles/        # 四个 profile 的 patch 与 package.json
 │   ├── skills/          # 自写 skill
 │   └── win32/           # Windows 专属的 dsh-brush-local 插件
-└── emacs/               # 真正的 Emacs 配置，会被链接到 ~/.emacs.d
-    ├── early-init.el    # 帧创建前：关 chrome、定字体
-    ├── init.el          # 入口，只做装配
-    ├── lisp/            # packages / ui / completion / markdown / git / rust / zig
-    └── themes/          # 自己写的 rose-pine（main / moon / dawn）
+├── emacs/               # 真正的 Emacs 配置，会被链接到 ~/.emacs.d
+│   ├── early-init.el    # 帧创建前：关 chrome、定字体
+│   ├── init.el          # 入口，只做装配
+│   ├── lisp/            # packages / ui / completion / markdown / git / rust / zig
+│   └── themes/          # 自己写的 rose-pine（main / moon / dawn）
+└── leaf/                # leaf（终端 markdown 查看器）配置，链到 %APPDATA%\leaf
+    ├── config.toml      # 默认主题、编辑器、watch
+    └── themes/          # rose-pine 三个变体（与 emacs/themes 同一套色板）
 ```
 
 ## 安装
 
 脚本会自己找配置目录，**不写死任何用户路径**：
 
-| 系统 | nvim 配置目录 | emacs 配置目录 |
-| --- | --- | --- |
-| Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.emacs.d` **和** `~/.emacs.d`（两个都链） |
-| Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `~/.emacs.d` |
+| 系统 | nvim 配置目录 | emacs 配置目录 | leaf 配置目录 |
+| --- | --- | --- | --- |
+| Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.emacs.d` **和** `~/.emacs.d`（两个都链） | `%APPDATA%\leaf` |
+| Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `~/.emacs.d` | `$XDG_CONFIG_HOME/leaf`（默认 `~/.config/leaf`） |
 
 ### 安装脚本结构
 
@@ -65,8 +69,9 @@ dotfiles/
 | nvim | `scripts\ps\nvim.ps1 -Source .\nvim -Target <dir> -RepoRoot . -DryRun` | `scripts/sh/nvim.sh --source ./nvim --target <dir> --repo . --dry-run` |
 | emacs | `scripts\ps\emacs.ps1 -Source .\emacs -Targets <dir> -DryRun` | `scripts/sh/emacs.sh --source ./emacs --target <dir> --dry-run` |
 | dsh | `scripts\ps\dsh.ps1 -RepoRoot . -DshHome <dir> -DryRun` | `scripts/sh/dsh.sh --repo . --dsh-home <dir> --dry-run` |
+| leaf | `scripts\ps\leaf.ps1 -Source .\leaf -Target <dir> -DryRun` | `scripts/sh/leaf.sh --source ./leaf --target <dir> --dry-run` |
 
-`install.ps1` 的 `-NoDeps` / `-NoPlugins` / `-NoDsh` / `-DshNoInstall` 会转发给对应步骤；两个入口的参数完全一致。
+`install.ps1` 的 `-NoDeps` / `-NoPlugins` / `-NoDsh` / `-DshNoInstall` / `-NoLeaf` 会转发给对应步骤；两个入口的参数完全一致。
 
 ### Windows 上为什么链两个位置
 
@@ -124,6 +129,8 @@ Emacs 不自动联网：启动只读本地缓存，装依赖是显式动作。�
 | `-Update` | `--update` | 先 `git pull --ff-only` 再链接（第二台机器用） |
 | `-Target DIR` | `--target DIR` | 指定 nvim 配置目录（测试用） |
 | `-EmacsTarget DIR` | `--emacs-target DIR` | 指定 emacs 配置目录（测试用） |
+| `-LeafTarget DIR` | `--leaf-target DIR` | 指定 leaf 配置目录（测试用） |
+| `-NoLeaf` | `--no-leaf` | 跳过 leaf 段 |
 
 ### 验证脚本的幂等性
 
@@ -131,7 +138,7 @@ Emacs 不自动联网：启动只读本地缓存，装依赖是显式动作。�
 powershell -ExecutionPolicy Bypass -File .\tests\install-idempotency.ps1
 ```
 
-在 `<repo>\.install-test` 里跑 6 个场景、27 项检查，全程用 `-Target` / `-EmacsTarget` 指向临时目录，**不碰真实配置**：
+在 `<repo>\.install-test` 里跑 6 个场景、30 项检查，全程用 `-Target` / `-EmacsTarget` / `-LeafTarget` 指向临时目录，**不碰真实配置**：
 
 | 场景 | 期望 |
 | --- | --- |
@@ -180,9 +187,29 @@ powershell -ExecutionPolicy Bypass -File .\tests\dsh-link.ps1
 
 细节、键位速查和排错见 [emacs/README.md](emacs/README.md)。
 
+## leaf 配置
+
+终端里看 markdown 用 [leaf](https://leaf.rivolink.mg/)。`leaf/` 整目录链到 leaf 的配置目录，
+主题和 Emacs 侧是同一套 Rosé Pine 色板：h1 iris、h2 foam、h3 rose、h4 gold，正文 text，
+行内代码 foam 配 overlay 底色，加粗只加粗不改色。
+
+- 默认主题写的是**配置文件相对路径** `theme = "themes/rose-pine.toml"`：leaf 1.28 还不会按裸名字
+  去 `themes/` 里找主题（`theme = "rose-pine"` 会报 `Unknown theme`），相对路径在 1.28 与 1.29 上都成立
+- `leaf/themes/` 里三套变体：`rose-pine`（默认）、`rose-pine-moon`、`rose-pine-dawn`，换变体改 `theme` 那一行；
+  从 1.29 起也可以直接写主题名，并在 leaf 里按 `Shift+T` 预览切换
+- 代码块颜色不受主题 TOML 控制：leaf 写死 `ThemeSet::load_defaults()`，`syntax` 只能从 7 个
+  syntect 内置主题里挑，而它们都是「关键字紫、变量红」，跟 Rosé Pine 的「关键字青、变量淡紫白」
+  语义不同。现取最接近的：暗色 `base16-mocha.dark`（低饱和、色差最小），Dawn 用
+  `InspiredGitHub`（浅底可读性最好）。上游 [issue #284](https://github.com/RivoLink/leaf/issues/284)
+  支持外部 `.tmTheme` 之后就能真正对齐，详见 [leaf/README.md](leaf/README.md)
+- `[diff]` 段（diff 视图的增删底色）要 leaf ≥ 1.29 才生效，低版本会被静默忽略，markdown 部分不受影响
+- 运行时的 `history.toml` 会落在配置目录里，已在 `.gitignore` 排除；改主题直接改仓库里的 toml 即可，无需重装
+
+细节（每个键的取值、哪些颜色是手调混色）见 [leaf/README.md](leaf/README.md)。
+
 ## 安全说明
 
-- 原来的配置**不会丢**：会被重命名为 `nvim.bak-<时间戳>` / `emacs.bak-<时间戳>`。
+- 原来的配置**不会丢**：会被重命名为 `nvim.bak-<时间戳>` / `emacs.bak-<时间戳>` / `leaf.bak-<时间戳>`。
 - Windows 用的是目录联接（junction），不需要开启开发者模式或管理员权限。
 - 重复运行是幂等的：已经链接正确时会跳过。
 
@@ -222,6 +249,8 @@ Remove-Item "$env:LOCALAPPDATA\nvim"          # 只删链接，不动仓库
 Move-Item "$env:LOCALAPPDATA\nvim.bak-20250101-120000" "$env:LOCALAPPDATA\nvim"
 Remove-Item "$HOME\.emacs.d"
 Move-Item "$HOME\.emacs.d.bak-20250101-120000" "$HOME\.emacs.d"
+Remove-Item "$env:APPDATA\leaf"
+Move-Item "$env:APPDATA\leaf.bak-20250101-120000" "$env:APPDATA\leaf"
 ```
 
 ```bash
@@ -230,6 +259,8 @@ rm ~/.config/nvim
 mv ~/.config/nvim.bak-20250101-120000 ~/.config/nvim
 rm ~/.emacs.d
 mv ~/.emacs.d.bak-20250101-120000 ~/.emacs.d
+rm ~/.config/leaf
+mv ~/.config/leaf.bak-20250101-120000 ~/.config/leaf
 ```
 
 ## 以后加别的配置
@@ -250,6 +281,8 @@ mv ~/.emacs.d.bak-20250101-120000 ~/.emacs.d
 - [mermaid-cli](https://github.com/mermaid-js/mermaid-cli)（Arch：`sudo pacman -S mermaid-cli`，
   其它平台 `npm install -g @mermaid-js/mermaid-cli`）：Mermaid 代码块渲染要用
 - `lazygit`：Emacs 的 `C-c g` 调它当 git 界面
+- [leaf](https://leaf.rivolink.mg/docs/installation/)（`cargo install leaf`）：终端 markdown 查看器。
+  不在自动安装列表里——没装时安装脚本只把配置链好，并给一条提示
 
 ## License
 

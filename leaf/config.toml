@@ -1,0 +1,26 @@
+# leaf -- terminal markdown viewer
+#
+# This directory is the single source of truth: the installer links it into the
+# directory leaf reads (see the "leaf" row in the install table of the top-level
+# README):
+#
+#   Windows: %APPDATA%\leaf
+#   Linux:   ${XDG_CONFIG_HOME:-~/.config}/leaf
+
+# Paths are resolved relative to this file, which is what makes the repo
+# portable. leaf 1.28 does not look up bare names in themes/ (it would say
+# "Unknown theme"), so name the file instead of the theme.
+#
+#   themes/rose-pine.toml       main    (default, dark)
+#   themes/rose-pine-moon.toml  moon    (dark, cooler)
+#   themes/rose-pine-dawn.toml  dawn    (light)
+#
+# From leaf 1.29 on, "rose-pine" works as a bare name and Shift+T lists the
+# three variants in the picker.
+theme = "themes/rose-pine.toml"
+
+# Ctrl+E opens the current file here.
+editor = "hx"
+
+# Reload when the file changes on disk.
+watch = true

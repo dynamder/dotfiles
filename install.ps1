@@ -7,7 +7,7 @@
 # the durable answer for an installer that has to run everywhere.
 <#
 .SYNOPSIS
-    Bootstrap this dotfiles repository: Neovim, Emacs and DeepSeek Harness.
+    Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness and leaf.
 
 .DESCRIPTION
     Thin orchestrator. Each step is its own script under scripts\ps\ and can be
@@ -17,6 +17,7 @@
       nvim.ps1   link nvim\ and restore plugins from lazy-lock.json
       emacs.ps1  link emacs\ into one or more config directories
       dsh.ps1    link dsh\ configuration into the DeepSeek Harness home
+      leaf.ps1   link leaf\ (config.toml + themes\) into the leaf config dir
 
     Config directories are resolved from the environment, never hard-coded:
       nvim   Windows: %LOCALAPPDATA%\nvim
@@ -24,6 +25,8 @@
       emacs  Windows: %APPDATA%\.emacs.d AND ~\.emacs.d (both, see README)
              else:    ~/.emacs.d
       dsh    $env:DSH_HOME, else ~\.dsh
+      leaf   Windows: %APPDATA%\leaf
+             else:    $XDG_CONFIG_HOME/leaf (default ~/.config/leaf)
 
     Windows uses directory junctions, so no Administrator rights are needed.
 
@@ -44,6 +47,12 @@
 
 .PARAMETER EmacsTarget
     Override the Emacs config directory (mainly for testing).
+
+.PARAMETER LeafTarget
+    Override the leaf config directory (mainly for testing).
+
+.PARAMETER NoLeaf
+    Skip the leaf step entirely (link only).
 
 .PARAMETER DshHome
     Override the DeepSeek Harness home (default: $env:DSH_HOME, else ~\.dsh).
@@ -72,7 +81,9 @@ param(
     [switch]$Update,
     [string]$Target,
     [string]$EmacsTarget,
+    [string]$LeafTarget,
     [string]$DshHome,
+    [switch]$NoLeaf,
     [switch]$NoDsh,
     [switch]$DshNoInstall
 )
@@ -95,6 +106,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $sourceEmacs 'init.el'))) {
 }
 if (-not $NoDsh -and -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'dsh/cordis.patch.yml'))) {
     throw 'Could not find dsh/cordis.patch.yml next to this script. Run install.ps1 from the root of the dotfiles repository.'
+}
+$sourceLeaf = Join-Path $PSScriptRoot 'leaf'
+if (-not $NoLeaf -and -not (Test-Path -LiteralPath (Join-Path $sourceLeaf 'config.toml'))) {
+    throw 'Could not find leaf/config.toml next to this script. Run install.ps1 from the root of the dotfiles repository.'
 }
 
 # --- resolve the target directories from the environment ---------------------
@@ -129,6 +144,24 @@ if ($EmacsTarget) {
         Select-Object -Unique)
 }
 
+# leaf resolves its own config directory, so the target has to match exactly
+# where it looks: %APPDATA%\leaf on Windows, XDG otherwise.
+if ($LeafTarget) {
+    $leafTarget = [System.IO.Path]::GetFullPath($LeafTarget)
+} elseif ($onWindows) {
+    if ([string]::IsNullOrWhiteSpace($env:APPDATA)) {
+        throw '$env:APPDATA is not set; pass -LeafTarget explicitly.'
+    }
+    $leafTarget = [System.IO.Path]::GetFullPath((Join-Path $env:APPDATA 'leaf'))
+} else {
+    $base = $env:XDG_CONFIG_HOME
+    if ([string]::IsNullOrWhiteSpace($base)) { $base = Join-Path $HOME '.config' }
+    $leafTarget = [System.IO.Path]::GetFullPath((Join-Path $base 'leaf'))
+}
+if (-not $NoLeaf -and $leafTarget -eq [System.IO.Path]::GetFullPath($HOME)) {
+    throw 'refusing to use HOME itself as the leaf config directory; pass -LeafTarget explicitly'
+}
+
 if ($DshHome) {
     $dshHome = [System.IO.Path]::GetFullPath($DshHome)
 } elseif (-not [string]::IsNullOrWhiteSpace($env:DSH_HOME)) {
@@ -145,6 +178,8 @@ if (-not $NoDsh -and $dshHome -eq [System.IO.Path]::GetFullPath($HOME)) {
 Write-Step "dotfiles : $PSScriptRoot"
 Write-Step "nvim dir : $Target"
 foreach ($t in $emacsTargets) { Write-Step "emacs dir: $t" }
+if ($NoLeaf) { Write-Info 'leaf dir : skipped (-NoLeaf)' }
+else { Write-Step "leaf dir : $leafTarget" }
 if ($NoDsh) { Write-Info 'dsh      : skipped (-NoDsh)' }
 else { Write-Step "dsh home : $dshHome" }
 if ($DryRun) { Write-Warn 'dry run: nothing will be changed' }
@@ -188,6 +223,12 @@ if ($NoDeps) {
 
 & (Join-Path $stepsDir 'emacs.ps1') -Source $sourceEmacs -Targets $emacsTargets -DryRun:$DryRun
 
+if ($NoLeaf) {
+    Write-Info 'skipping leaf configuration (-NoLeaf)'
+} else {
+    & (Join-Path $stepsDir 'leaf.ps1') -Source $sourceLeaf -Target $leafTarget -DryRun:$DryRun
+}
+
 if ($NoDsh) {
     Write-Info 'skipping dsh configuration (-NoDsh)'
 } else {
@@ -214,6 +255,7 @@ Write-Ok 'done. Start nvim and wait for the first-run setup to finish.'
 Write-Info "nvim  : $Target"
 Write-Info "plugins: $dataDir (not versioned)"
 foreach ($t in $emacsTargets) { Write-Info "emacs : $t" }
+if (-not $NoLeaf) { Write-Info "leaf  : $leafTarget" }
 if (-not $NoDsh) {
     Write-Info "dsh    : $dshHome"
     if ($onWindows) { Write-Info 'dsh profile: desktop (Electron app) - brush lane from the home patch' }

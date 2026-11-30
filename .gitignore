@@ -7,6 +7,11 @@ desktop.ini
 nvim.bak-*
 emacs.bak-*
 dsh.bak-*
+leaf.bak-*
+
+# leaf rewrites its file history next to config.toml, and that directory is a
+# link into this repo - runtime state, not config.
+leaf/history.toml
 
 # scratch dir used by tests/install-idempotency.ps1 and tests/dsh-link.ps1
 .install-test/

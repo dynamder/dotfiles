@@ -1,0 +1,114 @@
+# Rosé Pine Dawn for leaf  (dawn variant, light)
+# palette: https://rosepinetheme.com/palette/
+# schema : https://leaf.rivolink.mg/docs/features/themes/
+#
+# Values marked `# derived` are hand-blended shades of the official
+# palette; every other colour is a literal palette entry.
+
+base = "ocean"
+syntax = "InspiredGitHub"
+
+[ui]
+toc_bg                      = "#f2e9e1"
+toc_border                  = "#cecacd"
+content_bg                  = "#faf4ed"
+scrollbar_hover             = "#7f6e9b"  # derived
+status_bg                   = "#f2e9e1"
+status_separator            = "#9893a5"
+status_brand_fg             = "#faf4ed"
+status_brand_bg             = "#7f6e9b"  # derived
+status_filename_fg          = "#575279"
+status_filename_bg          = "#fffaf3"
+status_watch_fg             = "#286983"
+status_watch_bg             = "#fffaf3"
+status_reloaded_fg          = "#faf4ed"
+status_reloaded_bg          = "#286983"
+status_search_fg            = "#9c6b1a"  # derived
+status_search_bg            = "#fffaf3"
+status_success_fg           = "#286983"
+status_success_bg           = "#fffaf3"
+status_warning_fg           = "#9c6b1a"  # derived
+status_error_fg             = "#a2516a"  # derived
+status_error_bg             = "#fffaf3"
+status_shortcut_fg          = "#9893a5"
+status_percent_fg           = "#7f6e9b"  # derived
+status_dot_fg               = "#9893a5"
+toc_hover_fg                = "#575279"
+toc_header_fg               = "#797593"
+toc_active_bg               = "#dfdad9"
+toc_inactive_bg             = "#f2e9e1"
+toc_accent                  = "#7f6e9b"  # derived
+toc_index_inactive          = "#9893a5"
+toc_primary_active          = "#575279"
+toc_primary_inactive        = "#797593"
+toc_secondary_inactive      = "#9893a5"
+toc_secondary_text_active   = "#a2516a"  # derived
+toc_secondary_text_inactive = "#9893a5"
+
+[markdown]
+search_highlight_bg = "#f0e2c0"  # derived
+search_match_bg     = "#f2c98a"  # derived
+code_gutter         = "#9893a5"
+blockquote_marker   = "#286983"
+list_level_1        = "#7f6e9b"  # derived
+list_level_2        = "#286983"
+list_level_3        = "#a2516a"  # derived
+ordered_list        = "#9c6b1a"  # derived
+table_border        = "#dfdad9"
+table_separator     = "#cecacd"
+table_header        = "#7f6e9b"  # derived
+table_cell          = "#575279"
+heading_1           = "#7f6e9b"  # derived
+heading_2           = "#286983"
+heading_3           = "#a2516a"  # derived
+heading_4           = "#9c6b1a"  # derived
+heading_other       = "#797593"
+heading_underline   = "#dfdad9"
+code_frame          = "#dfdad9"
+code_label          = "#797593"
+inline_code_fg      = "#286983"
+inline_code_bg      = "#f2e9e1"
+rule                = "#dfdad9"
+link_icon           = "#286983"
+link_text           = "#7f6e9b"  # derived
+link_hover          = "#286983"
+blockquote_text     = "#797593"
+text                = "#575279"
+strong_text         = "#575279"
+latex_inline_fg     = "#a2516a"  # derived
+latex_inline_bg     = "#f2e9e1"
+latex_block_fg      = "#7f6e9b"  # derived
+mermaid_keyword     = "#286983"
+mermaid_arrow       = "#7f6e9b"  # derived
+mermaid_label       = "#a2516a"  # derived
+mermaid_block_fg    = "#797593"
+mark_fg             = "#575279"
+mark_bg             = "#f4d9a8"  # derived
+task_checked        = "#286983"
+task_unchecked      = "#797593"
+alert_note          = "#286983"
+alert_tip           = "#a2516a"  # derived
+alert_important     = "#7f6e9b"  # derived
+alert_warning       = "#9c6b1a"  # derived
+alert_caution       = "#a2516a"  # derived
+footnote_ref        = "#7f6e9b"  # derived
+footnote_text       = "#797593"
+
+[diff]
+add_fg             = "#286983"
+add_bg             = "#e2eee9"  # derived
+del_fg             = "#a2516a"  # derived
+del_bg             = "#f7e2e2"  # derived
+context_fg         = "#9893a5"
+hunk_header_fg     = "#7f6e9b"  # derived
+filename_fg        = "#286983"
+frame_fg           = "#dfdad9"
+tree_active        = "#7f6e9b"  # derived
+intra_add          = "#c8ded8"  # derived
+intra_del          = "#eec9c9"  # derived
+meta_note_fg       = "#797593"
+meta_note_bg       = "#eae6f2"  # derived
+meta_note_sigil_fg = "#7f6e9b"  # derived
+file_separator_fg  = "#286983"
+tree_tag_change    = "#9c6b1a"  # derived
+tree_tag_renamed   = "#286983"

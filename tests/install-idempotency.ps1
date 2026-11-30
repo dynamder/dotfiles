@@ -38,11 +38,13 @@ function Assert-Eq {
 }
 
 function Run-Install {
-    param([string]$Nvim, [string]$Emacs, [switch]$DryRun)
+    param([string]$Nvim, [string]$Emacs, [string]$Leaf, [switch]$DryRun)
     # -NoDsh keeps this test hermetic: the dsh section writes to ~/.dsh by
-    # default, and its own regression test is tests/dsh-link.ps1.
+    # default, and its own regression test is tests/dsh-link.ps1. Every other
+    # link target is passed in explicitly so nothing lands outside $d.
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer,
-           '-NoPlugins', '-NoDeps', '-NoDsh', '-Target', $Nvim, '-EmacsTarget', $Emacs)
+           '-NoPlugins', '-NoDeps', '-NoDsh', '-Target', $Nvim, '-EmacsTarget', $Emacs,
+           '-LeafTarget', $Leaf)
     if ($DryRun) { $a += '-DryRun' }
     & powershell @a 2>&1 | Out-String
 }
@@ -77,16 +79,19 @@ Write-Host "`n[1] fresh install x2"
 $d = Join-Path $root 's1'
 Reset-Dir $d
 
-$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Link-Target (Join-Path $d 'nvim'))  (Join-Path $repo 'nvim')  'run 1: nvim links to repo'
 Assert-Eq (Link-Target (Join-Path $d 'emacs')) (Join-Path $repo 'emacs') 'run 1: emacs links to repo'
+Assert-Eq (Link-Target (Join-Path $d 'leaf'))  (Join-Path $repo 'leaf')  'run 1: leaf links to repo'
 Assert (Test-Path -LiteralPath (Join-Path $d 'nvim\init.lua')) 'run 1: nvim/init.lua readable through link'
 Assert (Test-Path -LiteralPath (Join-Path $d 'emacs\init.el')) 'run 1: emacs/init.el readable through link'
+Assert (Test-Path -LiteralPath (Join-Path $d 'leaf\themes\rose-pine.toml')) 'run 1: leaf theme readable through link'
 Assert-Eq (Backup-Names $d).Count 0 'run 1: no backups created'
 
-$out = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$out = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Link-Target (Join-Path $d 'nvim'))  (Join-Path $repo 'nvim')  'run 2: nvim still links to repo'
 Assert-Eq (Link-Target (Join-Path $d 'emacs')) (Join-Path $repo 'emacs') 'run 2: emacs still links to repo'
+Assert-Eq (Link-Target (Join-Path $d 'leaf'))  (Join-Path $repo 'leaf')  'run 2: leaf still links to repo'
 Assert-Eq (Backup-Names $d).Count 0 'run 2: no extra backups'
 Assert ($out -notmatch 'stale|backed up|would move') 'run 2: nothing was touched'
 
@@ -101,7 +106,7 @@ Set-Content -LiteralPath (Join-Path $d 'nvim\init.lua') -Value '-- old config'
 New-Item -ItemType Directory -Path (Join-Path $d 'emacs') -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $d 'emacs\init.el') -Value ';; old config'
 
-$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Link-Target (Join-Path $d 'nvim')) (Join-Path $repo 'nvim') 'run 1: old dir replaced by link'
 Assert-Eq (Backup-Names $d).Count 2 'run 1: two backups created'
 
@@ -110,7 +115,7 @@ $bakInit = Join-Path (Join-Path $d $bakName) 'init.lua'
 Assert (Test-Path -LiteralPath $bakInit) 'backup keeps the old file'
 Assert-Eq ((Get-Content -LiteralPath $bakInit -Raw).Trim()) '-- old config' 'backup content intact'
 
-$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Backup-Names $d).Count 2 'run 2: no extra backups'
 
 # --- 3. target is a link pointing somewhere else -----------------------------
@@ -123,12 +128,12 @@ New-Item -ItemType Directory -Path $elsewhere -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $elsewhere 'keep.txt') -Value 'keep me'
 New-Item -ItemType Junction -Path (Join-Path $d 'nvim') -Target $elsewhere | Out-Null
 
-$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Link-Target (Join-Path $d 'nvim')) (Join-Path $repo 'nvim') 'stale link repointed at repo'
 Assert-Eq (Backup-Names $d).Count 0 'links are not backed up'
 Assert (Test-Path -LiteralPath (Join-Path $elsewhere 'keep.txt')) 'the old link target survived'
 
-$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Backup-Names $d).Count 0 'run again creates no backups'
 
 # --- 4. target is a broken link ----------------------------------------------
@@ -141,11 +146,11 @@ New-Item -ItemType Directory -Path $gone -Force | Out-Null
 New-Item -ItemType Junction -Path (Join-Path $d 'nvim') -Target $gone | Out-Null
 Remove-Item -LiteralPath $gone -Recurse -Force
 
-$out = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$out = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Link-Target (Join-Path $d 'nvim')) (Join-Path $repo 'nvim') 'broken link repaired'
 Assert ($out -notmatch 'Move-Item|Exception|cannot find|Could not find') 'repair raised no error'
 
-$out2 = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$out2 = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Link-Target (Join-Path $d 'nvim')) (Join-Path $repo 'nvim') 'second run still correct'
 Assert ($out2 -notmatch 'stale|backed up|would move') 'second run touched nothing'
 
@@ -157,7 +162,7 @@ Reset-Dir $d
 New-Item -ItemType Directory -Path (Join-Path $d 'nvim') -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $d 'nvim\init.lua') -Value '-- old config'
 
-$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') -DryRun
+$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf') -DryRun
 Assert-Eq (Link-Target (Join-Path $d 'nvim')) '<real-dir>' 'dry run left the real dir alone'
 Assert (-not (Test-Path -LiteralPath (Join-Path $d 'emacs'))) 'dry run created no link'
 Assert-Eq (Backup-Names $d).Count 0 'dry run created no backup'
@@ -171,12 +176,12 @@ New-Item -ItemType Directory -Path (Join-Path $d 'nvim') -Force | Out-Null
 Set-Content -LiteralPath (Join-Path $d 'nvim\init.lua') -Value '-- old config'
 New-Item -ItemType Directory -Path (Join-Path $d 'emacs') -Force | Out-Null
 
-$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 # Turn the nvim target back into a real dir and rerun immediately, so the
 # timestamp-based backup name is very likely to collide.
 Remove-Item -LiteralPath (Join-Path $d 'nvim') -Recurse -Force
 New-Item -ItemType Directory -Path (Join-Path $d 'nvim') -Force | Out-Null
-$out = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs')
+$out = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert ($out -notmatch 'Exception|already exists|cannot create') 'second backup did not collide'
 Assert-Eq (Link-Target (Join-Path $d 'nvim')) (Join-Path $repo 'nvim') 'second run still links correctly'
 

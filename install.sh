@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bootstrap this dotfiles repository: Neovim, Emacs and DeepSeek Harness.
+# Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness and leaf.
 #
 # Target platform: Linux / macOS / WSL. Windows users should run install.ps1.
 #
@@ -10,11 +10,13 @@
 #   nvim.sh   link nvim/ and restore plugins from lazy-lock.json
 #   emacs.sh  link emacs/ into one or more config directories
 #   dsh.sh    link dsh/ configuration into the DeepSeek Harness home
+#   leaf.sh   link leaf/ (config.toml + themes/) into the leaf config dir
 #
 # The config directories are resolved from the environment, never hard-coded:
 #   nvim  -> ${XDG_CONFIG_HOME:-$HOME/.config}/nvim
 #   emacs -> ~/.emacs.d          (Emacs' own fallback when XDG is absent)
 #   dsh   -> $DSH_HOME, else ~/.dsh
+#   leaf  -> ${XDG_CONFIG_HOME:-$HOME/.config}/leaf
 #
 # Usage: ./install.sh [options]
 set -euo pipefail
@@ -25,13 +27,15 @@ NO_DEPS=0
 UPDATE=0
 TARGET_OVERRIDE=""
 EMACS_TARGET_OVERRIDE=""
+LEAF_TARGET_OVERRIDE=""
 DSH_HOME_OVERRIDE=""
+NO_LEAF=0
 NO_DSH=0
 DSH_NO_INSTALL=0
 
 usage() {
   cat <<'EOF'
-Bootstrap this dotfiles repository as the Neovim, Emacs and dsh configuration.
+Bootstrap this dotfiles repository as the Neovim, Emacs, dsh and leaf configuration.
 
 Usage: ./install.sh [options]
 
@@ -43,6 +47,9 @@ Options:
   -t, --target DIR   Override the Neovim config directory (for testing)
   -E, --emacs-target DIR
                      Override the Emacs config directory (default: ~/.emacs.d)
+      --leaf-target DIR
+                     Override the leaf config directory (default: <config>/leaf)
+      --no-leaf      Skip the leaf step entirely
       --dsh-home DIR Override the DeepSeek Harness home (default: $DSH_HOME or ~/.dsh)
       --no-dsh       Skip the dsh step entirely
       --dsh-no-install
@@ -56,6 +63,7 @@ Environment:
 Links from this repository:
   nvim  -> ${XDG_CONFIG_HOME:-$HOME/.config}/nvim
   emacs -> ~/.emacs.d
+  leaf  -> ${XDG_CONFIG_HOME:-$HOME/.config}/leaf
   dsh   -> files, skills and profile directories under $DSH_HOME (Linux uses
            the web profile; credentials, sessions and caches are never linked)
 
@@ -81,6 +89,12 @@ while [ $# -gt 0 ]; do
       EMACS_TARGET_OVERRIDE="$2"
       shift
       ;;
+    --leaf-target)
+      [ $# -ge 2 ] || ddie "--leaf-target needs a directory"
+      LEAF_TARGET_OVERRIDE="$2"
+      shift
+      ;;
+    --no-leaf)    NO_LEAF=1 ;;
     --dsh-home)
       [ $# -ge 2 ] || ddie "--dsh-home needs a directory"
       DSH_HOME_OVERRIDE="$2"
@@ -102,6 +116,7 @@ REPO_ROOT="$(cd -- "$(dirname -- "$SELF")" && pwd)" || ddie "cannot locate repos
 STEPS_DIR="$REPO_ROOT/scripts/sh"
 SOURCE_NVIM="$REPO_ROOT/nvim"
 SOURCE_EMACS="$REPO_ROOT/emacs"
+SOURCE_LEAF="$REPO_ROOT/leaf"
 
 [ -f "$SOURCE_NVIM/init.lua" ] || ddie \
   "cannot find nvim/init.lua next to this script — run it from the dotfiles repository root"
@@ -109,6 +124,9 @@ SOURCE_EMACS="$REPO_ROOT/emacs"
   "cannot find emacs/init.el next to this script — run it from the dotfiles repository root"
 [ -f "$STEPS_DIR/common.sh" ] || ddie \
   "cannot find scripts/sh/ — is this a complete checkout of the dotfiles repository?"
+if [ "$NO_LEAF" = 0 ] && [ ! -f "$SOURCE_LEAF/config.toml" ]; then
+  ddie "cannot find leaf/config.toml — run the installer from the dotfiles repository root"
+fi
 if [ "$NO_DSH" = 0 ] && [ ! -f "$REPO_ROOT/dsh/cordis.patch.yml" ]; then
   ddie "cannot find dsh/cordis.patch.yml — run the installer from the dotfiles repository root"
 fi
@@ -143,6 +161,17 @@ case "$EMACS_TARGET" in
     ddie "refusing to use '/${EMACS_TARGET#/}' as the emacs config directory" ;;
 esac
 
+if [ -n "$LEAF_TARGET_OVERRIDE" ]; then
+  LEAF_TARGET="$LEAF_TARGET_OVERRIDE"
+else
+  LEAF_TARGET="${XDG_CONFIG_HOME:-$HOME/.config}/leaf"
+fi
+LEAF_TARGET="${LEAF_TARGET%/}"
+case "$LEAF_TARGET" in
+  ""|/|"$HOME"|"${HOME:-/nonexistent}")
+    ddie "refusing to use '$LEAF_TARGET' as the leaf config directory" ;;
+esac
+
 if [ -n "$DSH_HOME_OVERRIDE" ]; then
   DSH_HOME_DIR="$DSH_HOME_OVERRIDE"
 elif [ -n "${DSH_HOME:-}" ]; then
@@ -161,6 +190,11 @@ esac
 step "dotfiles : $REPO_ROOT"
 step "nvim dir : $TARGET"
 step "emacs dir: $EMACS_TARGET"
+if [ "$NO_LEAF" = 1 ]; then
+  info "leaf dir : skipped (--no-leaf)"
+else
+  step "leaf dir : $LEAF_TARGET"
+fi
 if [ "$NO_DSH" = 1 ]; then
   info "dsh      : skipped (--no-dsh)"
 else
@@ -217,6 +251,12 @@ bash "$STEPS_DIR/nvim.sh" --source "$SOURCE_NVIM" --target "$TARGET" \
 
 bash "$STEPS_DIR/emacs.sh" --source "$SOURCE_EMACS" --target "$EMACS_TARGET" $DRY_FLAG
 
+if [ "$NO_LEAF" = 1 ]; then
+  info "skipping leaf configuration (--no-leaf)"
+else
+  bash "$STEPS_DIR/leaf.sh" --source "$SOURCE_LEAF" --target "$LEAF_TARGET" $DRY_FLAG
+fi
+
 if [ "$NO_DSH" = 1 ]; then
   info "skipping dsh configuration (--no-dsh)"
 else
@@ -234,6 +274,9 @@ else
   info "nvim  : $TARGET"
   info "plugins: ${XDG_DATA_HOME:-$HOME/.local/share}/nvim (not versioned)"
   info "emacs : $EMACS_TARGET"
+  if [ "$NO_LEAF" = 0 ]; then
+    info "leaf  : $LEAF_TARGET"
+  fi
   if [ "$NO_DSH" = 0 ]; then
     info "dsh   : $DSH_HOME_DIR (profile web; credentials and sessions stay local)"
   fi
