@@ -13,9 +13,9 @@
 - `lua/dsh/inline_reply.lua` + `lua/dsh/inline/` — CodeCompanion inline 回复的 buffer 内渲染。
   `inline_reply.lua` 只管条目/事件，`inline/card.lua`、`inline/ansi.lua`、`inline/render.lua`、
   `inline/mascot.lua` 分别负责卡片、ANSI、leaf/pandoc 渲染和鲸鱼娘。默认在可见且离光标最近的
-  回复块左侧画一个鲸鱼娘（独立浮窗，长回复滚动时跟着可见区域走）：等待时 `thinking`，完成后
-  `happy` → `idle`，高度跟随内容在 8–15 行之间；卡片左侧预留固定栏位，所以切换鲸鱼或滚动时
-  不会改变卡片高度。用 `:DSHInlineMascot` 开关；要默认关闭就设
+  回复块左侧画鲸鱼娘（独立浮窗，长回复滚动时跟着可见区域走）：等待时只露出一截会摇的鲸鱼尾巴，
+  完成后换成 15 行全身鲸鱼，播 `happy` → `idle`，不再做纵向压缩；卡片左侧预留固定栏位，所以
+  切换鲸鱼或滚动时不会改变卡片高度。用 `:DSHInlineMascot` 开关；要默认关闭就设
   `vim.g.dsh_inline_reply_mascot = "none"`。
   窗口窄于约 55 列时自动退回纯文字卡片。鲸鱼娘帧来自 dsh-tui 的 `assets/whaleGirl`（MIT），
   由 `whale_girl_frames.lua` 内嵌。

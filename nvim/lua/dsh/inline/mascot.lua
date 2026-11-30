@@ -19,10 +19,17 @@ local NATIVE_WIDTH = data.width
 local NATIVE_ROWS = math.floor(data.height / 2)
 local MIN_ROWS = math.min(8, NATIVE_ROWS)
 local CONTENT_MIN = 24
+local TAIL_WIDTH = 10
+local TAIL_ROWS = 6
+local TAIL_X = 18
+local TAIL_Y = 18
+local TAIL_TICK = 120
 
 M.native_rows = NATIVE_ROWS
 M.min_rows = MIN_ROWS
 M.max_rows = NATIVE_ROWS
+M.tail_width = TAIL_WIDTH
+M.tail_rows = TAIL_ROWS
 M.gutter = NATIVE_WIDTH + 1
 
 function M.enabled()
@@ -46,13 +53,6 @@ end
 ---Whether a card of this text width has room for the native-width mascot.
 function M.fits(text_width)
   return text_width - 2 - M.gutter >= CONTENT_MIN
-end
-
-function M.rows_for(content_height, text_width)
-  if not M.fits(text_width) then
-    return nil
-  end
-  return math.min(M.max_rows, math.max(M.min_rows, content_height))
 end
 
 ---Source window for a `rows`-tall portrait. Below 10 text rows the head
@@ -175,8 +175,7 @@ end
 ---Transparent cells are spaces and rely on the float's Normal background.
 ---@return string[] lines
 ---@return table[] highlights { group, row0, start_byte, end_byte }
-function M.float_frame(entry, anim, index, rows)
-  local specs = specs_for(anim, index, rows)
+local function frame_from_specs(entry, specs)
   local lines, highlights = {}, {}
 
   for r, runs in ipairs(specs) do
@@ -195,6 +194,60 @@ function M.float_frame(entry, anim, index, rows)
   end
 
   return lines, highlights
+end
+
+function M.float_frame(entry, anim, index, rows)
+  return frame_from_specs(entry, specs_for(anim, index, rows))
+end
+
+local tail_specs_cache = {}
+
+---A 10x12 crop of the sprite's tail, rendered as 10x6 half-block cells.
+local function tail_specs(index)
+  local cached = tail_specs_cache[index]
+  if cached then
+    return cached
+  end
+
+  local source = frame_rows("idle", index) or frame_rows("idle", 1) or {}
+  local out = {}
+
+  for r = 0, TAIL_ROWS - 1 do
+    local top = source[TAIL_Y + r * 2 + 1] or ""
+    local bottom = source[TAIL_Y + r * 2 + 2] or ""
+    local runs = {}
+
+    local function push(char, fg, bg)
+      local last = runs[#runs]
+      if last and last.char == char and last.fg == fg and last.bg == bg then
+        last.n = last.n + 1
+      else
+        runs[#runs + 1] = { char = char, fg = fg, bg = bg, n = 1 }
+      end
+    end
+
+    for x = 1, TAIL_WIDTH do
+      local top_color = data.palette[top:sub(TAIL_X + x, TAIL_X + x)]
+      local bottom_color = data.palette[bottom:sub(TAIL_X + x, TAIL_X + x)]
+      if top_color and bottom_color then
+        push("▀", top_color, bottom_color)
+      elseif top_color then
+        push("▀", top_color, nil)
+      elseif bottom_color then
+        push("▄", bottom_color, nil)
+      else
+        push(" ", nil, nil)
+      end
+    end
+    out[r + 1] = runs
+  end
+
+  tail_specs_cache[index] = out
+  return out
+end
+
+function M.tail_frame(entry, index)
+  return frame_from_specs(entry, tail_specs(index))
 end
 
 local timing_cache = {}
@@ -260,6 +313,27 @@ function M.current(entry)
   end
   local index, delay = M.frame(m.anim, now - m.started)
   return m.anim, index, delay
+end
+
+---Tail-wag frame for the waiting status card. Uses the idle sprite frames at
+---a fixed 120 ms cadence so the small tail keeps moving even through the
+---long holds in the original idle schedule.
+function M.tail_current(entry)
+  local started = entry.started or vim.uv.hrtime()
+  local elapsed = math.max(0, (vim.uv.hrtime() - started) / 1e6)
+  local count = #data.animations.idle
+  local index = math.floor(elapsed / TAIL_TICK) % count + 1
+  local delay = TAIL_TICK - (elapsed % TAIL_TICK)
+  return index, delay
+end
+
+---Frame state for the current mascot kind ("tail" or full whale).
+function M.state(entry)
+  if entry.mascot_kind == "tail" then
+    local index, delay = M.tail_current(entry)
+    return "tail", index, delay
+  end
+  return M.current(entry)
 end
 
 local driver_ns = api.nvim_create_namespace("dsh_inline_mascot_float")
@@ -422,6 +496,8 @@ card_geometry = function(entry)
         end
         return {
           win = win,
+          win_top = win_top,
+          win_bottom = win_bottom,
           card_top = card_top,
           card_bottom = card_bottom,
           visible_top = visible_top,
@@ -442,7 +518,7 @@ local function float_valid(float)
     and api.nvim_buf_is_valid(float.buf)
 end
 
-local function ensure_float(entry, rows, row, col)
+local function ensure_float(entry, width, rows, row, col)
   local float = driver.float
   if float_valid(float) then
     if float.entry ~= entry then
@@ -450,8 +526,9 @@ local function ensure_float(entry, rows, row, col)
       float.key = nil
       vim.wo[float.win].winhl = "Normal:" .. entry.groups.reply
     end
-    if float.rows ~= rows then
-      pcall(api.nvim_win_set_config, float.win, { width = NATIVE_WIDTH, height = rows })
+    if float.width ~= width or float.rows ~= rows then
+      pcall(api.nvim_win_set_config, float.win, { width = width, height = rows })
+      float.width = width
       float.rows = rows
       float.key = nil
     end
@@ -465,7 +542,7 @@ local function ensure_float(entry, rows, row, col)
   vim.bo[buf].swapfile = false
   local blanks = {}
   for i = 1, rows do
-    blanks[i] = string.rep(" ", NATIVE_WIDTH)
+    blanks[i] = string.rep(" ", width)
   end
   api.nvim_buf_set_lines(buf, 0, -1, false, blanks)
 
@@ -473,7 +550,7 @@ local function ensure_float(entry, rows, row, col)
     relative = "editor",
     row = row,
     col = col,
-    width = NATIVE_WIDTH,
+    width = width,
     height = rows,
     style = "minimal",
     focusable = false,
@@ -492,7 +569,7 @@ local function ensure_float(entry, rows, row, col)
   vim.wo[win].winblend = 0
   vim.bo[buf].modifiable = false
 
-  float = { win = win, buf = buf, entry = entry, rows = rows, row = row, col = col, key = nil }
+  float = { win = win, buf = buf, entry = entry, width = width, rows = rows, row = row, col = col, key = nil }
   driver.float = float
   return float
 end
@@ -510,29 +587,62 @@ local function do_update(entry, anim, index)
   end
 
   local visible_height = geom.visible_bottom - geom.visible_top + 1
-  if visible_height < M.min_rows then
+  local kind = entry.mascot_kind or "full"
+  local width, rows, row, col
+
+  if kind == "tail" then
+    width = TAIL_WIDTH
+    rows = TAIL_ROWS
+    if visible_height < rows then
+      close_float()
+      return
+    end
+    row = geom.visible_bottom - rows + 1
+    row = math.max(row, geom.card_top, geom.visible_top)
+    col = (geom.col - 1) + math.floor((M.gutter - width) / 2)
+  else
+    width = NATIVE_WIDTH
+    rows = M.max_rows
+    local fits = visible_height >= rows
+    local clipped = geom.card_bottom >= geom.win_bottom
+    if not fits and not clipped then
+      close_float()
+      return
+    end
+    row = math.min(math.max(geom.card_top, geom.visible_top), geom.visible_bottom - rows + 1)
+    if row < geom.visible_top then
+      row = geom.visible_top
+    end
+    row = math.max(row, geom.card_top)
+    col = geom.col - 1
+  end
+
+  if row + rows - 1 > geom.card_bottom then
+    close_float()
+    return
+  end
+  if kind == "tail" and row + rows - 1 > geom.visible_bottom then
+    close_float()
+    return
+  end
+  if kind ~= "tail" and row + rows - 1 > geom.win_bottom and geom.card_bottom < geom.win_bottom then
     close_float()
     return
   end
 
-  local desired = entry.mascot_rows or M.min_rows
-  local rows = math.min(desired, visible_height)
-  rows = math.min(M.max_rows, math.max(M.min_rows, rows))
-  local row = math.min(math.max(geom.card_top, geom.visible_top), geom.visible_bottom - rows + 1)
-  row = math.max(row, geom.card_top)
-  if row + rows - 1 > geom.visible_bottom then
-    close_float()
-    return
-  end
-
-  local float = ensure_float(entry, rows, row - 1, geom.col - 1)
+  local float = ensure_float(entry, width, rows, row, col)
   if not float then
     return
   end
 
-  local key = table.concat({ entry.id, anim, index, rows, hl_generation, entry.bg }, ":")
+  local key = table.concat({ entry.id, kind, anim, index, width, rows, hl_generation, entry.bg }, ":")
   if float.key ~= key then
-    local lines, highlights = M.float_frame(entry, anim, index, rows)
+    local lines, highlights
+    if kind == "tail" then
+      lines, highlights = M.tail_frame(entry, index)
+    else
+      lines, highlights = M.float_frame(entry, anim, index, rows)
+    end
     vim.bo[float.buf].modifiable = true
     api.nvim_buf_set_lines(float.buf, 0, -1, false, lines)
     api.nvim_buf_clear_namespace(float.buf, driver_ns, 0, -1)
@@ -543,15 +653,15 @@ local function do_update(entry, anim, index)
     float.key = key
   end
 
-  if float.row ~= row - 1 or float.col ~= geom.col - 1 or float.rows ~= rows then
+  if float.row ~= row or float.col ~= col or float.width ~= width or float.rows ~= rows then
     pcall(api.nvim_win_set_config, float.win, {
       relative = "editor",
-      row = row - 1,
-      col = geom.col - 1,
-      width = NATIVE_WIDTH,
+      row = row,
+      col = col,
+      width = width,
       height = rows,
     })
-    float.row, float.col = row - 1, geom.col - 1
+    float.row, float.col = row, col
   end
 end
 
@@ -562,7 +672,9 @@ local function update_float(entry, anim, index)
     return
   end
   updating_float = true
-  local ok, err = pcall(do_update, entry, anim, index)
+  local ok, err = xpcall(function()
+    do_update(entry, anim, index)
+  end, debug.traceback)
   updating_float = false
   if not ok then
     vim.notify("[DSH inline] mascot: " .. tostring(err), vim.log.levels.DEBUG)
@@ -588,7 +700,7 @@ local function tick()
     M.refresh()
     return
   end
-  local anim, index, delay = M.current(entry)
+  local anim, index, delay = M.state(entry)
   update_float(entry, anim, index)
   if driver.active == entry then
     schedule_tick(math.max(16, math.floor(delay + 0.5)))
@@ -619,7 +731,7 @@ function M.refresh()
   end
 
   if active then
-    local anim, index = M.current(active)
+    local anim, index = M.state(active)
     update_float(active, anim, index)
     if not driver.timer then
       schedule_tick(0)
@@ -635,7 +747,7 @@ end
 function M.on_scroll()
   local entry = driver.active
   if entry and entry.alive then
-    local anim, index = M.current(entry)
+    local anim, index = M.state(entry)
     update_float(entry, anim, index)
   end
 end

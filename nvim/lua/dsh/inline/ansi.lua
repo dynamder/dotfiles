@@ -162,9 +162,32 @@ local function parse_ansi(entry, line, style)
   end, chunks)
 end
 
+---Move trailing whitespace to the next run so no mid-line chunk ends with a
+---space. Some terminals leave unpainted cells at such chunk boundaries.
+local function carry_trailing_spaces(chunks, entry)
+  local out = {}
+  local carry = ""
+  for _, chunk in ipairs(chunks) do
+    local text = carry .. chunk[1]
+    carry = ""
+    local trailing = text:match("%s+$")
+    if trailing then
+      text = text:sub(1, #text - #trailing)
+      carry = trailing
+    end
+    if text ~= "" then
+      out[#out + 1] = { text, chunk[2] }
+    end
+  end
+  if carry ~= "" then
+    out[#out + 1] = { carry, entry.groups.reply }
+  end
+  return out
+end
+
 local function ansi_line_chunks(entry, line, style, content_width)
   line = line:gsub("\r", ""):gsub("\t", "  ")
-  local chunks = parse_ansi(entry, line, style)
+  local chunks = carry_trailing_spaces(parse_ansi(entry, line, style), entry)
   local width = 0
   for _, chunk in ipairs(chunks) do
     width = width + vim.fn.strdisplaywidth(chunk[1])

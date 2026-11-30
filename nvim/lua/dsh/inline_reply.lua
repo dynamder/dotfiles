@@ -109,15 +109,19 @@ local function blank_card_line(entry, content_width)
 end
 
 ---Stable card layout: when the mascot is enabled every card reserves the left
----rail and at least `mascot.min_rows` rows, regardless of which card currently
----owns the animation. That keeps switching/scrolling from reflowing the block.
-local function build_card_lines(entry, content, content_width, reserve, whale_rows)
+---rail and a fixed minimum height (8 rows while waiting, 15 rows for a reply)
+---regardless of which card currently owns the animation. That keeps switching
+---and scrolling from reflowing the block.
+local function build_card_lines(entry, content, content_width, reserve)
   if not reserve then
+    entry.mascot_kind = nil
     entry.mascot_rows = nil
     return content
   end
 
-  local card_height = math.max(#content, whale_rows or mascot.min_rows)
+  local kind = entry.reply and "full" or "tail"
+  local min_rows = kind == "full" and mascot.max_rows or mascot.min_rows
+  local card_height = math.max(#content, min_rows)
   local offset = math.max(0, math.floor((card_height - #content) / 2))
   local rail = string.rep(" ", mascot.gutter)
   local lines = {}
@@ -133,7 +137,8 @@ local function build_card_lines(entry, content, content_width, reserve, whale_ro
     lines[row] = line
   end
 
-  entry.mascot_rows = whale_rows
+  entry.mascot_kind = kind
+  entry.mascot_rows = kind == "full" and mascot.max_rows or mascot.tail_rows
   return lines
 end
 
@@ -145,7 +150,7 @@ local function render_entry(entry)
   local text_width = util.reply_text_width(entry.bufnr)
   local reserve = mascot.enabled()
   local content_width = reserve and math.max(12, text_width - 2 - mascot.gutter) or math.max(12, text_width - 2)
-  local content, whale_rows
+  local content
 
   if entry.reply then
     if reserve then
@@ -161,10 +166,8 @@ local function render_entry(entry)
       if cached then
         content_width = layout.content_width
         content = layout.lines
-        whale_rows = layout.rows
       else
         content = render.content(entry, entry.reply, content_width)
-        whale_rows = mascot.rows_for(#content, text_width) or mascot.min_rows
         entry.layout = {
           reply = entry.reply,
           label = entry.label,
@@ -172,7 +175,6 @@ local function render_entry(entry)
           background = background,
           hl_generation = entry.hl_generation,
           reserve = true,
-          rows = whale_rows,
           content_width = content_width,
           lines = content,
         }
@@ -183,12 +185,9 @@ local function render_entry(entry)
     end
   else
     content = card.build_status_lines(entry, content_width)
-    if reserve then
-      whale_rows = mascot.rows_for(#content, text_width) or mascot.min_rows
-    end
   end
 
-  local lines = build_card_lines(entry, content, content_width, reserve, whale_rows)
+  local lines = build_card_lines(entry, content, content_width, reserve)
 
   local count = api.nvim_buf_line_count(entry.bufnr)
   local line = math.min(math.max(entry.anchor, 1), count)
@@ -369,6 +368,7 @@ local function new_entry(data)
     hl_generation = 0,
     mascot = { anim = "thinking", started = now_ms() },
     mascot_frame_key = nil,
+    mascot_kind = nil,
     mascot_rows = nil,
     virt_height = 0,
   }

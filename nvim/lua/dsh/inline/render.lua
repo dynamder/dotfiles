@@ -88,10 +88,22 @@ function M.select_renderer()
   return nil, nil
 end
 
+---Normalize Unicode spaces that some terminals render as missing-glyph blocks.
+---Keeps regular spaces, drops zero-width joiners/separators.
+local function sanitize(text)
+  return text
+    :gsub("\194\160", " ")
+    :gsub("\226\128[\139\140\141]", "")
+    :gsub("\226\128\175", " ")
+    :gsub("\239\187\191", "")
+    :gsub("\227\128\128", "  ")
+end
+
 ---Build (and cache) the card content lines for one reply and width.
 ---The cache belongs to the entry, so animated redraws reuse the already
 ---converted chunks instead of re-running leaf/pandoc on every frame.
 function M.content(entry, reply, content_width)
+  reply = sanitize(reply)
   local name, renderer = M.select_renderer()
   local background = vim.o.background
   local cached = entry.content_cache
