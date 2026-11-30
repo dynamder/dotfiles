@@ -10,5 +10,12 @@
   不提交）、`<leader>aB` 带 buffer 引用提问、`<leader>ap` 直接输入 prompt。没有匹配当前 cwd 的
   会话时会先自动打开 dst；自己开的 dst 会被记住 sessionId，发送始终命中右侧栏那个，不会因为
   外部还有同 cwd 的 dst 而弹选择器。CodeCompanion chat 改到 `<leader>aC`。
+- `lua/dsh/inline_reply.lua` + `lua/dsh/inline/` — CodeCompanion inline 回复的 buffer 内渲染。
+  `inline_reply.lua` 只管条目/事件，`inline/card.lua`、`inline/ansi.lua`、`inline/render.lua`、
+  `inline/mascot.lua` 分别负责卡片、ANSI、leaf/pandoc 渲染和鲸鱼娘。默认在可见且离光标最近的回复块左侧画一个
+  鲸鱼娘：等待时 `thinking`，完成后 `happy` → `idle`，高度跟随内容在 8–15 行之间裁剪。
+  用 `:DSHInlineMascot` 开关；要默认关闭就设 `vim.g.dsh_inline_reply_mascot = "none"`。
+  窗口窄于约 55 列时自动退回纯文字卡片。鲸鱼娘帧来自 dsh-tui 的 `assets/whaleGirl`（MIT），
+  由 `whale_girl_frames.lua` 内嵌。
 - `lazy-lock.json` — 插件版本锁定，请随提交一起更新
 - `lazyvim.json` — 已启用的 LazyVim extras
