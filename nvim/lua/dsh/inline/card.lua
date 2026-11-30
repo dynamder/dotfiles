@@ -52,9 +52,9 @@ end
 function M.reply_chunks(entry, text, hl_group, content_width)
   local padding = math.max(0, content_width - vim.fn.strdisplaywidth(text))
   return {
-    { "▏ ", entry.groups.border },
-    { text, hl_group },
-    { string.rep(" ", padding), entry.groups.reply },
+    { "▏" .. util.NBSP, entry.groups.border },
+    { util.harden(text), hl_group },
+    { util.space_text(padding), entry.groups.reply },
   }
 end
 

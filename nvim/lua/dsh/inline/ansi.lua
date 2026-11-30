@@ -190,11 +190,12 @@ local function ansi_line_chunks(entry, line, style, content_width)
   local chunks = carry_trailing_spaces(parse_ansi(entry, line, style), entry)
   local width = 0
   for _, chunk in ipairs(chunks) do
+    chunk[1] = util.harden(chunk[1])
     width = width + vim.fn.strdisplaywidth(chunk[1])
   end
-  local out = { { "▏ ", entry.groups.border } }
+  local out = { { "▏" .. util.NBSP, entry.groups.border } }
   vim.list_extend(out, chunks)
-  table.insert(out, { string.rep(" ", math.max(0, content_width - width)), entry.groups.reply })
+  table.insert(out, { util.space_text(math.max(0, content_width - width)), entry.groups.reply })
   return out
 end
 

@@ -587,13 +587,14 @@ local function do_update(entry, anim, index)
   end
 
   local visible_height = geom.visible_bottom - geom.visible_top + 1
+  local card_height = geom.card_bottom - geom.card_top + 1
   local kind = entry.mascot_kind or "full"
   local width, rows, row, col
 
   if kind == "tail" then
     width = TAIL_WIDTH
-    rows = TAIL_ROWS
-    if visible_height < rows then
+    rows = math.min(TAIL_ROWS, card_height)
+    if rows < 1 or visible_height < rows then
       close_float()
       return
     end
@@ -603,6 +604,10 @@ local function do_update(entry, anim, index)
   else
     width = NATIVE_WIDTH
     rows = M.max_rows
+    if card_height < rows then
+      close_float()
+      return
+    end
     local fits = visible_height >= rows
     local clipped = geom.card_bottom >= geom.win_bottom
     if not fits and not clipped then

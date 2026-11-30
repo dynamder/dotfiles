@@ -10,6 +10,19 @@ local XTERM_16 = {
   0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff,
 }
 
+M.NBSP = "\194\160"
+
+---Neovim may trim whitespace at virt_lines chunk boundaries, leaving the
+---underlying buffer visible as black gaps. Non-breaking spaces are not
+---whitespace to that code path but still render one cell wide.
+function M.space_text(count)
+  return string.rep(M.NBSP, count)
+end
+
+function M.harden(text)
+  return (text:gsub(" ", M.NBSP))
+end
+
 function M.get_hl(name)
   local h = api.nvim_get_hl(0, { name = name, link = false })
   if h.bg == nil and h.fg == nil then

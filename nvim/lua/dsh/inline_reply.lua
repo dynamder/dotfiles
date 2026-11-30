@@ -123,7 +123,7 @@ local function build_card_lines(entry, content, content_width, reserve)
   local min_rows = kind == "full" and mascot.max_rows or mascot.min_rows
   local card_height = math.max(#content, min_rows)
   local offset = math.max(0, math.floor((card_height - #content) / 2))
-  local rail = string.rep(" ", mascot.gutter)
+  local rail = util.space_text(mascot.gutter)
   local lines = {}
 
   for row = 1, card_height do
