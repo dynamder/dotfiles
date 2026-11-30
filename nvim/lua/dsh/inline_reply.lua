@@ -38,6 +38,7 @@ local state = {
   next_color = 1,
   pending = nil,
   resize_timer = nil,
+  inline = nil,
 }
 
 local function pick_accent()
@@ -296,10 +297,30 @@ local function remove_entry(entry)
   end
 end
 
+---Clearing a card while DSH is still working used to just drop the streaming
+---output; the agent kept generating. Cancel the turn through ACP
+---(`session/cancel`) so the request actually stops.
+local function stop_request(entry)
+  local inline = entry.inline
+  entry.inline = nil
+  if not inline or entry.reply then
+    return
+  end
+  local ok, err = pcall(function()
+    if inline.requesting and inline.request then
+      inline:stop()
+    end
+  end)
+  if not ok then
+    vim.notify("[DSH inline] 停止请求失败: " .. tostring(err), vim.log.levels.DEBUG)
+  end
+end
+
 local function clear_entry(entry)
   if not entry then
     return
   end
+  stop_request(entry)
   entry.alive = false
   stop_timer(entry)
   clear_extmark(entry)
@@ -426,6 +447,7 @@ local function new_entry(data)
     layout = nil,
     reply = nil,
     folded = false,
+    inline = state.inline and state.inline.requesting and state.inline or nil,
     timer = nil,
     ansi_count = 0,
     hl_generation = 0,
@@ -700,6 +722,24 @@ local function install_prompt()
   acp._dsh_patched = true
 end
 
+---CodeCompanion keeps the inline instance private; remember the one that is
+---submitting so a cleared card can still cancel its ACP turn.
+local function install_inline_hook()
+  local ok, inline_cls = pcall(require, "codecompanion.interactions.inline")
+  if not ok or type(inline_cls) ~= "table" or type(inline_cls.submit) ~= "function" then
+    return
+  end
+  if inline_cls._dsh_hooked then
+    return
+  end
+  local submit = inline_cls.submit
+  inline_cls.submit = function(self, messages)
+    state.inline = self
+    return submit(self, messages)
+  end
+  inline_cls._dsh_hooked = true
+end
+
 function M.setup()
   if state.installed then
     return
@@ -719,6 +759,7 @@ function M.setup()
     end,
   })
   install_prompt()
+  install_inline_hook()
   install_autocmds()
 
   api.nvim_create_user_command("DSHInlineReplyClear", M.clear_all, {

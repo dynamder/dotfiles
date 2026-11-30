@@ -20,6 +20,8 @@
   卡片可折叠：`<leader>af`（或 `:DSHInlineReplyFold`）把光标最近的回复收成两行摘要，
   `<leader>aF`（`:DSHInlineReplyFoldAll`）一次折叠/展开全部。折叠后不预留鲸鱼栏、不显示任何动画，
   内容仍是同一份，展开即恢复（等待中的请求也可以先折叠）。
+  等待中按 `<leader>ax`（或 `:DSHInlineReplyClear*`）清除时，会先通过 ACP 给 DSH 发
+  `session/cancel` 真正停掉这一轮，而不是只把已经生成的内容丢掉。同一时刻开新请求也会先取消上一个。
   窗口窄于约 55 列时自动退回纯文字卡片。鲸鱼娘帧来自 dsh-tui 的 `assets/whaleGirl`（MIT），
   由 `whale_girl_frames.lua` 内嵌。
 - `lazy-lock.json` — 插件版本锁定，请随提交一起更新
