@@ -107,6 +107,47 @@ local function now_ms()
   return uv.hrtime() / 1e6
 end
 
+---With `dsh_inline_reply_side = "above"` Neovim keeps the scroll offset inside
+---the block in `topfill`. Shrinking the block leaves that offset dangling, so
+---the collapsed card is scrolled out of view. Clamp it to the new height.
+local function fix_above_view(entry, height)
+  if vim.g.dsh_inline_reply_side ~= "above" then
+    return
+  end
+  for _, win in ipairs(api.nvim_list_wins()) do
+    if api.nvim_win_get_buf(win) == entry.bufnr then
+      pcall(api.nvim_win_call, win, function()
+        local view = vim.fn.winsaveview()
+        if view.topline == entry.anchor and view.topfill > 0 then
+          vim.fn.winrestview({ topline = entry.anchor, topfill = height })
+        end
+      end)
+    end
+  end
+end
+
+---Neovim's incremental redraw does not invalidate the rows of a virtual-lines
+---block that filled (almost) the whole window: after the block shrinks, the
+---old rows keep their pixels until some unrelated event repaints the window.
+---Folding a long reply hits exactly that path, so ask for a full repaint of
+---the window(s) showing the card whenever its height goes down.
+local function force_window_redraw(bufnr)
+  local found = false
+  local forced = false
+  for _, win in ipairs(api.nvim_list_wins()) do
+    if api.nvim_win_get_buf(win) == bufnr then
+      found = true
+      if api.nvim__redraw then
+        local ok = pcall(api.nvim__redraw, { win = win, valid = false, flush = true })
+        forced = forced or ok
+      end
+    end
+  end
+  if found and not forced then
+    pcall(vim.cmd, "redraw!")
+  end
+end
+
 local function blank_card_line(entry, content_width)
   return card.reply_chunks(entry, "", entry.groups.reply, content_width)
 end
@@ -197,6 +238,7 @@ local function render_entry(entry)
 
   local count = api.nvim_buf_line_count(entry.bufnr)
   local line = math.min(math.max(entry.anchor, 1), count)
+  local previous_height = entry.virt_height or 0
   local opts = {
     virt_lines = lines,
     virt_lines_above = vim.g.dsh_inline_reply_side == "above",
@@ -222,6 +264,10 @@ local function render_entry(entry)
     end
   end
   entry.virt_height = #lines
+  if #lines < previous_height then
+    fix_above_view(entry, #lines)
+    force_window_redraw(entry.bufnr)
+  end
 end
 
 local function stop_timer(entry)
