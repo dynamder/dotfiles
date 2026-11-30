@@ -80,7 +80,43 @@ function M.build_status_lines(entry, content_width)
     ),
     entry.groups.hint
   )
-  push(util.status_key() .. " 清除 · :DSHInlineReplyClear", entry.groups.hint)
+  push(
+    fmt(
+      "%s 清除 · %s 折叠 · :DSHInlineReplyClear",
+      util.status_key(),
+      util.leader_key("af")
+    ),
+    entry.groups.hint
+  )
+  return lines
+end
+
+---Collapsed card: one static summary line plus a key hint. No rail and no
+---animation; the mascot skips folded entries entirely.
+function M.build_fold_lines(entry, content_width)
+  local lines = {}
+  local function push(text, hl_group, hl_glyph)
+    for index, wrapped in ipairs(util.split_by_width(text, math.max(4, content_width - 2))) do
+      local padding = math.max(0, content_width - vim.fn.strdisplaywidth(wrapped) - 2)
+      lines[#lines + 1] = {
+        { (index == 1 and "▸" or " ") .. util.NBSP, hl_glyph or entry.groups.border },
+        { util.harden(wrapped), hl_group },
+        { util.space_text(padding), entry.groups.reply },
+      }
+    end
+  end
+
+  if entry.reply then
+    local count = 0
+    for _ in vim.gsplit(entry.reply, "\n", { plain = true }) do
+      count = count + 1
+    end
+    push(fmt("%s · 已折叠 · %d 行", entry.label, count), entry.groups.label)
+  else
+    local elapsed = math.floor((uv.hrtime() - entry.started) / 1e9)
+    push(fmt("%s · 正在处理… %ds", entry.label, elapsed), entry.groups.label)
+  end
+  push(fmt("%s 展开 · %s 清除", util.leader_key("af"), util.status_key()), entry.groups.hint, entry.groups.hint)
   return lines
 end
 

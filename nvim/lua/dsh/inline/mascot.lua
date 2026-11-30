@@ -483,7 +483,7 @@ local function pick_entry()
   local best, best_distance
   local fallback, fallback_distance
   for _, entry in ipairs(driver.entries()) do
-    if entry.alive and M.fits(util.reply_text_width(entry.bufnr)) then
+    if entry.alive and not entry.folded and M.fits(util.reply_text_width(entry.bufnr)) then
       local geom = card_geometry(entry)
       if geom and geom.visible_bottom - geom.visible_top + 1 >= M.min_rows then
         local distance = entry_distance(entry)
@@ -647,7 +647,7 @@ local function ensure_float(entry, width, rows, row, col)
 end
 
 local function do_update(entry, anim, index)
-  if not entry or not entry.alive then
+  if not entry or not entry.alive or entry.folded then
     close_float()
     return
   end
@@ -773,6 +773,7 @@ local function tick()
   if
     not entry
     or not entry.alive
+    or entry.folded
     or not card_geometry(entry)
     or not M.fits(util.reply_text_width(entry.bufnr))
   then
@@ -825,7 +826,7 @@ end
 ---call directly from WinScrolled/CursorMoved.
 function M.on_scroll()
   local entry = driver.active
-  if entry and entry.alive then
+  if entry and entry.alive and not entry.folded then
     local anim, index = M.state(entry)
     update_float(entry, anim, index)
   end

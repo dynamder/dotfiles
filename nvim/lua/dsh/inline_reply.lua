@@ -12,6 +12,9 @@
 -- visibility and animation driver) lives in `dsh.inline.mascot`; it paints only
 -- the visible block nearest the cursor, and `:DSHInlineMascot` or
 -- `vim.g.dsh_inline_reply_mascot = "none"` turns it off.
+--
+-- Cards can be collapsed (`<leader>af`, `:DSHInlineReplyFold`) into a static
+-- summary line; folded cards reserve no mascot rail and skip the animation.
 
 local M = {}
 
@@ -148,11 +151,14 @@ local function render_entry(entry)
   end
 
   local text_width = util.reply_text_width(entry.bufnr)
-  local reserve = mascot.enabled()
+  local reserve = mascot.enabled() and not entry.folded
   local content_width = reserve and math.max(12, text_width - 2 - mascot.gutter) or math.max(12, text_width - 2)
   local content
 
-  if entry.reply then
+  if entry.folded then
+    content = card.build_fold_lines(entry, content_width)
+    entry.layout = nil
+  elseif entry.reply then
     if reserve then
       local layout = entry.layout
       local background = vim.o.background
@@ -295,6 +301,16 @@ local function install_entry_keys(bufnr)
       end
     end, { buffer = bufnr, desc = "Clear inline reply" })
   end
+  if vim.tbl_isempty(vim.fn.maparg("<leader>af", "n", false, true)) then
+    vim.keymap.set("n", "<leader>af", function()
+      M.toggle_fold()
+    end, { buffer = bufnr, desc = "Fold/unfold inline reply" })
+  end
+  if vim.tbl_isempty(vim.fn.maparg("<leader>aF", "n", false, true)) then
+    vim.keymap.set("n", "<leader>aF", function()
+      M.toggle_fold_all()
+    end, { buffer = bufnr, desc = "Fold/unfold all inline replies" })
+  end
   if vim.tbl_isempty(vim.fn.maparg("<leader>am", "n", false, true)) then
     vim.keymap.set("n", "<leader>am", function()
       local entry = entry_at_cursor()
@@ -363,6 +379,7 @@ local function new_entry(data)
     content_cache = nil,
     layout = nil,
     reply = nil,
+    folded = false,
     timer = nil,
     ansi_count = 0,
     hl_generation = 0,
@@ -448,6 +465,51 @@ function M.move_here()
   entry.anchor = api.nvim_win_get_cursor(0)[1]
   render_entry(entry)
   mascot.refresh()
+end
+
+local function set_folded(entries, folded)
+  local changed = false
+  for _, entry in ipairs(entries) do
+    if entry.alive and entry.folded ~= folded then
+      entry.folded = folded
+      entry.layout = nil
+      render_entry(entry)
+      changed = true
+    end
+  end
+  if changed then
+    mascot.refresh()
+  end
+end
+
+---Collapse/expand the nearest inline card. A folded card renders a static
+---summary, reserves no mascot rail and hides the floating animation.
+function M.toggle_fold()
+  local entry = entry_at_cursor()
+  if not entry then
+    vim.notify("[DSH inline] 当前 buffer 没有可折叠的回复", vim.log.levels.WARN)
+    return
+  end
+  set_folded({ entry }, not entry.folded)
+end
+
+---Fold every live card, or expand all of them when nothing is left to fold.
+function M.toggle_fold_all()
+  local entries = {}
+  local any_open = false
+  for _, entry in ipairs(state.entries) do
+    if entry.alive then
+      entries[#entries + 1] = entry
+      if not entry.folded then
+        any_open = true
+      end
+    end
+  end
+  if #entries == 0 then
+    vim.notify("[DSH inline] 当前 buffer 没有可折叠的回复", vim.log.levels.WARN)
+    return
+  end
+  set_folded(entries, any_open)
 end
 
 local function refresh_entries()
@@ -623,6 +685,14 @@ function M.setup()
   })
   api.nvim_create_user_command("DSHInlineReplyMove", M.move_here, {
     desc = "Move the nearest DSH inline reply to the cursor line",
+    force = true,
+  })
+  api.nvim_create_user_command("DSHInlineReplyFold", M.toggle_fold, {
+    desc = "Fold/unfold the nearest DSH inline reply",
+    force = true,
+  })
+  api.nvim_create_user_command("DSHInlineReplyFoldAll", M.toggle_fold_all, {
+    desc = "Fold/unfold all DSH inline replies",
     force = true,
   })
   api.nvim_create_user_command("DSHInlineMascot", function()

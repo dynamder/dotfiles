@@ -17,6 +17,9 @@
   完成后换成 15 行全身鲸鱼，播 `happy` → `idle`，不再做纵向压缩；卡片左侧预留固定栏位，所以
   切换鲸鱼或滚动时不会改变卡片高度。用 `:DSHInlineMascot` 开关；要默认关闭就设
   `vim.g.dsh_inline_reply_mascot = "none"`。
+  卡片可折叠：`<leader>af`（或 `:DSHInlineReplyFold`）把光标最近的回复收成两行摘要，
+  `<leader>aF`（`:DSHInlineReplyFoldAll`）一次折叠/展开全部。折叠后不预留鲸鱼栏、不显示任何动画，
+  内容仍是同一份，展开即恢复（等待中的请求也可以先折叠）。
   窗口窄于约 55 列时自动退回纯文字卡片。鲸鱼娘帧来自 dsh-tui 的 `assets/whaleGirl`（MIT），
   由 `whale_girl_frames.lua` 内嵌。
 - `lazy-lock.json` — 插件版本锁定，请随提交一起更新

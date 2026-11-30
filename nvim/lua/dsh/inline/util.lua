@@ -117,9 +117,14 @@ function M.reply_text_width(bufnr)
   return math.max(16, width - textoff)
 end
 
-function M.status_key()
+---Human-readable spelling of `<leader><suffix>` for hints inside the card.
+function M.leader_key(suffix)
   local leader = vim.g.mapleader or "\\"
-  return leader == " " and "space ax" or (leader .. "ax")
+  return (leader == " " and "space " or leader) .. suffix
+end
+
+function M.status_key()
+  return M.leader_key("ax")
 end
 
 return M
