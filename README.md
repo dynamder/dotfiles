@@ -1,8 +1,8 @@
 # dotfiles
 
-我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 写中文文档，也接 Rust / Zig 的开发**（`rust-ts-mode` + `eglot`、`zig-ts-mode` + `zls`）。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略；终端里看 markdown 用 **leaf**，配色和 Emacs 侧同源。
+我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 写中文文档，也接 Rust / Zig 的开发**（`rust-ts-mode` + `eglot`、`zig-ts-mode` + `zls`）。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略；终端里看 markdown 用 **leaf**，配色和 Emacs 侧同源；窗口用 **zellij**（`zellij terminal` 原生窗口，字体和配色对齐 Alacritty），终端本身用 **WezTerm**（Rosé Pine 配色、原生标签栏，默认 shell 是 nushell）。
 
-四套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
+六套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
 
 ## 目录结构
 
@@ -17,7 +17,9 @@ dotfiles/
 │   │   ├── nvim.ps1     # 链接 nvim 并恢复 lazy 插件
 │   │   ├── emacs.ps1    # 链接 emacs（Windows 上两个位置）
 │   │   ├── dsh.ps1      # 链接 dsh 配置并合成 AGENTS.md
-│   │   └── leaf.ps1     # 链接 leaf 配置（config.toml + themes/）
+│   │   ├── leaf.ps1     # 链接 leaf 配置（config.toml + themes/）
+│   │   ├── zellij.ps1   # 链接 zellij 配置（config.kdl + themes/ + layouts/）
+│   │   └── wezterm.ps1  # 链接 wezterm 配置
 │   └── sh/              # 与 ps/ 一一对应的 bash 实现
 ├── LICENSE
 ├── tests/
@@ -45,19 +47,26 @@ dotfiles/
 │   ├── init.el          # 入口，只做装配
 │   ├── lisp/            # packages / ui / completion / markdown / git / rust / zig
 │   └── themes/          # 自己写的 rose-pine（main / moon / dawn）
-└── leaf/                # leaf（终端 markdown 查看器）配置，链到 %APPDATA%\leaf
-    ├── config.toml      # 默认主题、编辑器、watch
-    └── themes/          # rose-pine 三个变体（与 emacs/themes 同一套色板）
+├── leaf/                # leaf（终端 markdown 查看器）配置，链到 %APPDATA%\leaf
+│   ├── config.toml      # 默认主题、编辑器、watch
+│   └── themes/          # rose-pine 三个变体（与 emacs/themes 同一套色板）
+├── zellij/              # zellij 配置，链到 %APPDATA%\Zellij\config
+│   ├── config.kdl       # 键位、主题、默认 shell，以及 `zellij terminal` 的字体/窗口
+│   ├── themes/          # rose-pine 三个变体（zellij 皮肤）
+│   └── layouts/         # dev 布局（helix + 侧边栏）
+└── wezterm/             # WezTerm 配置，链到 %USERPROFILE%\.config\wezterm
+    ├── wezterm.lua      # 字体、窗口、标签栏、按键、默认 shell（nu）
+    └── theme.lua        # 读 Alacritty 主题并转成 WezTerm 配色
 ```
 
 ## 安装
 
 脚本会自己找配置目录，**不写死任何用户路径**：
 
-| 系统 | nvim 配置目录 | emacs 配置目录 | leaf 配置目录 |
-| --- | --- | --- | --- |
-| Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.emacs.d` **和** `~/.emacs.d`（两个都链） | `%APPDATA%\leaf` |
-| Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `~/.emacs.d` | `$XDG_CONFIG_HOME/leaf`（默认 `~/.config/leaf`） |
+| 系统 | nvim 配置目录 | emacs 配置目录 | leaf 配置目录 | zellij 配置目录 | wezterm 配置目录 |
+| --- | --- | --- | --- | --- | --- |
+| Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.emacs.d` **和** `~/.emacs.d`（两个都链） | `%APPDATA%\leaf` | `%APPDATA%\Zellij\config` | `%USERPROFILE%\.config\wezterm` |
+| Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `~/.emacs.d` | `$XDG_CONFIG_HOME/leaf`（默认 `~/.config/leaf`） | `$XDG_CONFIG_HOME/zellij`（默认 `~/.config/zellij`） | `$XDG_CONFIG_HOME/wezterm`（默认 `~/.config/wezterm`） |
 
 ### 安装脚本结构
 
@@ -70,8 +79,10 @@ dotfiles/
 | emacs | `scripts\ps\emacs.ps1 -Source .\emacs -Targets <dir> -DryRun` | `scripts/sh/emacs.sh --source ./emacs --target <dir> --dry-run` |
 | dsh | `scripts\ps\dsh.ps1 -RepoRoot . -DshHome <dir> -DryRun` | `scripts/sh/dsh.sh --repo . --dsh-home <dir> --dry-run` |
 | leaf | `scripts\ps\leaf.ps1 -Source .\leaf -Target <dir> -DryRun` | `scripts/sh/leaf.sh --source ./leaf --target <dir> --dry-run` |
+| zellij | `scripts\ps\zellij.ps1 -Source .\zellij -Target <dir> -DryRun` | `scripts/sh/zellij.sh --source ./zellij --target <dir> --dry-run` |
+| wezterm | `scripts\ps\wezterm.ps1 -Source .\wezterm -Target <dir> -DryRun` | `scripts/sh/wezterm.sh --source ./wezterm --target <dir> --dry-run` |
 
-`install.ps1` 的 `-NoDeps` / `-NoPlugins` / `-NoDsh` / `-DshNoInstall` / `-NoLeaf` 会转发给对应步骤；两个入口的参数完全一致。
+`install.ps1` 的 `-NoDeps` / `-NoPlugins` / `-NoDsh` / `-DshNoInstall` / `-NoLeaf` / `-NoZellij` / `-NoWezTerm` 会转发给对应步骤；两个入口的参数完全一致。
 
 ### Windows 上为什么链两个位置
 
@@ -131,6 +142,10 @@ Emacs 不自动联网：启动只读本地缓存，装依赖是显式动作。�
 | `-EmacsTarget DIR` | `--emacs-target DIR` | 指定 emacs 配置目录（测试用） |
 | `-LeafTarget DIR` | `--leaf-target DIR` | 指定 leaf 配置目录（测试用） |
 | `-NoLeaf` | `--no-leaf` | 跳过 leaf 段 |
+| `-ZellijTarget DIR` | `--zellij-target DIR` | 指定 zellij 配置目录（测试用） |
+| `-NoZellij` | `--no-zellij` | 跳过 zellij 段 |
+| `-WezTermTarget DIR` | `--wezterm-target DIR` | 指定 wezterm 配置目录（测试用） |
+| `-NoWezTerm` | `--no-wezterm` | 跳过 wezterm 段 |
 
 ### 验证脚本的幂等性
 
@@ -138,7 +153,7 @@ Emacs 不自动联网：启动只读本地缓存，装依赖是显式动作。�
 powershell -ExecutionPolicy Bypass -File .\tests\install-idempotency.ps1
 ```
 
-在 `<repo>\.install-test` 里跑 6 个场景、30 项检查，全程用 `-Target` / `-EmacsTarget` / `-LeafTarget` 指向临时目录，**不碰真实配置**：
+在 `<repo>\.install-test` 里跑 6 个场景、35 项检查，全程用 `-Target` / `-EmacsTarget` / `-LeafTarget` / `-ZellijTarget` / `-WezTermTarget` 指向临时目录，**不碰真实配置**：
 
 | 场景 | 期望 |
 | --- | --- |
@@ -178,7 +193,7 @@ powershell -ExecutionPolicy Bypass -File .\tests\dsh-link.ps1
 - 补全用 vertico + orderless + marginalia + consult；buffer 内补全走 corfu + cape，
   `C-.` / `C-;` 用 embark 对候选直接做操作
 - 字体：`JetBrainsMono NF` / `Noto Serif SC`（Windows 名），Linux 上自动换成
-  `JetBrainsMono Nerd Font` / `Noto Serif CJK SC`
+  `JetBrainsMonoNL Nerd Font` / `Noto Serif CJK SC`
 - Markdown：软换行、比例字体、居中窄栏、CJK 表格对齐、mermaid 图预览（`C-c C-m`）
 - Rust / Zig：tree-sitter 高亮 + eglot（rust-analyzer / zls）+ 保存时 rustfmt / zig fmt
 - 语法库要单独编译：装好依赖后跑一次 `M-x my/install-treesit-grammars`
@@ -207,9 +222,52 @@ powershell -ExecutionPolicy Bypass -File .\tests\dsh-link.ps1
 
 细节（每个键的取值、哪些颜色是手调混色）见 [leaf/README.md](leaf/README.md)。
 
+## zellij 配置
+
+`zellij terminal` 是 zellij 0.46 自带的原生终端窗口，不用再套一层 Alacritty。`zellij/` 整目录链到
+zellij 的配置目录，`config.kdl` 的 `terminal` 段按 Alacritty 的观感配好：
+
+- 字体 `JetBrainsMonoNL Nerd Font Mono`：JetBrains Mono **NL**（无连字）+ Nerd Font **Mono**
+  （图标单宽，Zellij 状态栏不会错位），12pt
+- 窗口 138×35 单元格、5px padding、0.98 背景不透明度；Alacritty 的窗口位置 `400,200` 没有对应项，
+  交给系统摆放
+- 前景/背景/光标和 16 色直接抄 Alacritty 的 rose-pine 主题；Zellij 自己的 UI 皮肤仍用
+  `themes/rose-pine.kdl`
+- `default_shell "nu"`、`default_mode "locked"` 和自定义键位保持原样
+- `env` 块给每个 pane 设 `DSH_TUI_DISABLE_WIN32_INPUT_MODE=1`：dsh-TUI（`dst`）在原生 Windows
+  默认开 DECSET 9001（win32-input-mode），zellij 不实现这套输入记录契约，方向键会变成
+  `[A`/`[B` 字面文本。正常经 `dst.cmd` 启动时启动器已经无条件关了 9001，这里的 `env` 是给
+  绕过启动器直接跑 node 兜底。代价是 Shift+Enter 不再可区分，换行用 Ctrl+J。`env` 在 pane
+  创建时生效，改完要新开 pane（或重启 zellij），已在跑的 dst 也要重开。
+
+注意：`terminal` 段只作用于 `zellij terminal` 这个原生窗口。在 Alacritty 里跑 `zellij` 时，字体仍由
+Alacritty 的 `[font]` 决定（它写的 `JetBrainsMonoNL Nerd Font` 是对的，不用改）。
+
+字体名取的是 **typographic family**（name ID 16）：`JetBrainsMonoNL Nerd Font Mono`。字体面板和部分
+工具显示的是旧 family 名 `JetBrainsMonoNL NFM`，两者是同一套字体；万一某个版本只认缩写，把
+`terminal { font ... }` 换成 `JetBrainsMonoNL NFM` 即可。zellij 不在自动安装列表里，没装时脚本只把
+配置链好；`zellij -c <config> setup --check` 可以验证配置。
+
+## WezTerm 配置
+
+`wezterm/` 整目录链到 `~/.config/wezterm`（Windows 上是 junction）。配置沿用 Alacritty 的
+Rosé Pine 主题、字体、窗口尺寸，再补上 WebGpu、Win11 亚克力背景、bar.wezterm 状态栏、
+CJK/emoji 回退和 Windows Terminal 风格的键位。
+
+- 默认 shell 是 **nushell**：stable 的 WezTerm 有 OSC 133 导致每敲一个键滚屏的 bug，之前
+  临时用 brush 绕开；现在 nightly 修好了，换回 `nu` 并保留语义提示符区
+- 主题直接读 Alacritty 的 `rose-pine` TOML，两边的调色板永远是同一套
+- 外观：`front_end = 'WebGpu'` + `win32_system_backdrop = 'Acrylic'`（不透明度 0.95），
+  标签栏交给 [bar.wezterm](https://github.com/adriankarlen/bar.wezterm)（顶部状态条、
+  cwd/进程/时钟）；插件首次启动会 clone 到 `%APPDATA%\wezterm\plugins`，失败会自动退回原生标签栏
+- 没有做「光标拖尾 / 发光」shader：WezTerm 至今没有自定义 shader 接口（相关 PR 还没合并），
+  写出来的 shader 不会被加载。细节和替代方案见 [wezterm/README.md](wezterm/README.md)
+
+细节见 [wezterm/README.md](wezterm/README.md)。
+
 ## 安全说明
 
-- 原来的配置**不会丢**：会被重命名为 `nvim.bak-<时间戳>` / `emacs.bak-<时间戳>` / `leaf.bak-<时间戳>`。
+- 原来的配置**不会丢**：会被重命名为 `nvim.bak-<时间戳>` / `emacs.bak-<时间戳>` / `leaf.bak-<时间戳>` / `zellij.bak-<时间戳>` / `wezterm.bak-<时间戳>`。
 - Windows 用的是目录联接（junction），不需要开启开发者模式或管理员权限。
 - 重复运行是幂等的：已经链接正确时会跳过。
 
@@ -251,6 +309,10 @@ Remove-Item "$HOME\.emacs.d"
 Move-Item "$HOME\.emacs.d.bak-20250101-120000" "$HOME\.emacs.d"
 Remove-Item "$env:APPDATA\leaf"
 Move-Item "$env:APPDATA\leaf.bak-20250101-120000" "$env:APPDATA\leaf"
+Remove-Item "$env:APPDATA\Zellij\config"
+Move-Item "$env:APPDATA\Zellij\config.bak-20250101-120000" "$env:APPDATA\Zellij\config"
+Remove-Item "$HOME\.config\wezterm"
+Move-Item "$HOME\.config\wezterm.bak-20250101-120000" "$HOME\.config\wezterm"
 ```
 
 ```bash
@@ -261,11 +323,15 @@ rm ~/.emacs.d
 mv ~/.emacs.d.bak-20250101-120000 ~/.emacs.d
 rm ~/.config/leaf
 mv ~/.config/leaf.bak-20250101-120000 ~/.config/leaf
+rm ~/.config/zellij
+mv ~/.config/zellij.bak-20250101-120000 ~/.config/zellij
+rm ~/.config/wezterm
+mv ~/.config/wezterm.bak-20250101-120000 ~/.config/wezterm
 ```
 
 ## 以后加别的配置
 
-在仓库根目录新建同级目录（比如 `wezterm/`、`git/`），在脚本里多加一次 `link_config`（bash）或 `Install-Link`（PowerShell）调用即可。
+在仓库根目录新建同级目录（比如 `git/`、`ssh/`），在脚本里多加一次 `link_config`（bash）或 `Install-Link`（PowerShell）调用即可。
 
 ## 依赖
 

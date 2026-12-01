@@ -1,8 +1,9 @@
 # Idempotency tests for install.ps1
 #
 # Every scenario runs the real installer against throwaway target directories
-# inside <repo>/.install-test, using -Target / -EmacsTarget so the real config
-# directories are never touched. -NoPlugins keeps nvim out of it.
+# inside <repo>/.install-test, using -Target / -EmacsTarget (and the leaf,
+# zellij and wezterm target switches) so the real config directories are never
+# touched. -NoPlugins keeps nvim out of it.
 #
 # Run:  powershell -ExecutionPolicy Bypass -File .\tests\install-idempotency.ps1
 #
@@ -42,9 +43,11 @@ function Run-Install {
     # -NoDsh keeps this test hermetic: the dsh section writes to ~/.dsh by
     # default, and its own regression test is tests/dsh-link.ps1. Every other
     # link target is passed in explicitly so nothing lands outside $d.
+    $Zellij = Join-Path (Split-Path -Parent $Nvim) 'zellij'
+    $WezTerm = Join-Path (Split-Path -Parent $Nvim) 'wezterm'
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer,
            '-NoPlugins', '-NoDeps', '-NoDsh', '-Target', $Nvim, '-EmacsTarget', $Emacs,
-           '-LeafTarget', $Leaf)
+           '-LeafTarget', $Leaf, '-ZellijTarget', $Zellij, '-WezTermTarget', $WezTerm)
     if ($DryRun) { $a += '-DryRun' }
     & powershell @a 2>&1 | Out-String
 }
@@ -83,15 +86,20 @@ $null = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d '
 Assert-Eq (Link-Target (Join-Path $d 'nvim'))  (Join-Path $repo 'nvim')  'run 1: nvim links to repo'
 Assert-Eq (Link-Target (Join-Path $d 'emacs')) (Join-Path $repo 'emacs') 'run 1: emacs links to repo'
 Assert-Eq (Link-Target (Join-Path $d 'leaf'))  (Join-Path $repo 'leaf')  'run 1: leaf links to repo'
+Assert-Eq (Link-Target (Join-Path $d 'zellij')) (Join-Path $repo 'zellij') 'run 1: zellij links to repo'
+Assert-Eq (Link-Target (Join-Path $d 'wezterm')) (Join-Path $repo 'wezterm') 'run 1: wezterm links to repo'
 Assert (Test-Path -LiteralPath (Join-Path $d 'nvim\init.lua')) 'run 1: nvim/init.lua readable through link'
 Assert (Test-Path -LiteralPath (Join-Path $d 'emacs\init.el')) 'run 1: emacs/init.el readable through link'
 Assert (Test-Path -LiteralPath (Join-Path $d 'leaf\themes\rose-pine.toml')) 'run 1: leaf theme readable through link'
+Assert (Test-Path -LiteralPath (Join-Path $d 'zellij\config.kdl')) 'run 1: zellij config readable through link'
+Assert (Test-Path -LiteralPath (Join-Path $d 'wezterm\wezterm.lua')) 'run 1: wezterm config readable through link'
 Assert-Eq (Backup-Names $d).Count 0 'run 1: no backups created'
 
 $out = Run-Install (Join-Path $d 'nvim') (Join-Path $d 'emacs') (Join-Path $d 'leaf')
 Assert-Eq (Link-Target (Join-Path $d 'nvim'))  (Join-Path $repo 'nvim')  'run 2: nvim still links to repo'
 Assert-Eq (Link-Target (Join-Path $d 'emacs')) (Join-Path $repo 'emacs') 'run 2: emacs still links to repo'
 Assert-Eq (Link-Target (Join-Path $d 'leaf'))  (Join-Path $repo 'leaf')  'run 2: leaf still links to repo'
+Assert-Eq (Link-Target (Join-Path $d 'zellij')) (Join-Path $repo 'zellij') 'run 2: zellij still links to repo'
 Assert-Eq (Backup-Names $d).Count 0 'run 2: no extra backups'
 Assert ($out -notmatch 'stale|backed up|would move') 'run 2: nothing was touched'
 

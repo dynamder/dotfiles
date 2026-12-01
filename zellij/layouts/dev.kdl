@@ -1,0 +1,24 @@
+layout {
+    tab name="dev" hide_floating_panes=true {
+        pane size=1 borderless=true {
+            plugin location="tab-bar"
+        }
+
+        pane split_direction="vertical" {
+            pane size="24%" name="tree" command="nu" {
+                args "C:/Users/atomt/AppData/Roaming/helix/util-script/tern-sidebar.nu"
+            }
+            pane size="76%" name="editor" command="hx" focus=true {
+                args "."
+            }
+        }
+
+        pane size=1 borderless=true {
+            plugin location="status-bar"
+        }
+
+        floating_panes {
+            pane name="shell" x="15%" y="45%" width="70%" height="50%"
+        }
+    }
+}

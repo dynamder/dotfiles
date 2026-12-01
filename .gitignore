@@ -8,6 +8,7 @@ nvim.bak-*
 emacs.bak-*
 dsh.bak-*
 leaf.bak-*
+zellij.bak-*
 
 # leaf rewrites its file history next to config.toml, and that directory is a
 # link into this repo - runtime state, not config.

@@ -7,7 +7,7 @@
 # the durable answer for an installer that has to run everywhere.
 <#
 .SYNOPSIS
-    Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness and leaf.
+    Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness, leaf, zellij and WezTerm.
 
 .DESCRIPTION
     Thin orchestrator. Each step is its own script under scripts\ps\ and can be
@@ -18,6 +18,8 @@
       emacs.ps1  link emacs\ into one or more config directories
       dsh.ps1    link dsh\ configuration into the DeepSeek Harness home
       leaf.ps1   link leaf\ (config.toml + themes\) into the leaf config dir
+      zellij.ps1 link zellij\ (config.kdl + themes\ + layouts\) into zellij's config dir
+      wezterm.ps1 link wezterm\ into WezTerm's config dir
 
     Config directories are resolved from the environment, never hard-coded:
       nvim   Windows: %LOCALAPPDATA%\nvim
@@ -27,6 +29,10 @@
       dsh    $env:DSH_HOME, else ~\.dsh
       leaf   Windows: %APPDATA%\leaf
              else:    $XDG_CONFIG_HOME/leaf (default ~/.config/leaf)
+      zellij Windows: %APPDATA%\Zellij\config
+             else:    $XDG_CONFIG_HOME/zellij (default ~/.config/zellij)
+      wezterm Windows: %USERPROFILE%\.config\wezterm
+             else:    $XDG_CONFIG_HOME/wezterm (default ~/.config/wezterm)
 
     Windows uses directory junctions, so no Administrator rights are needed.
 
@@ -53,6 +59,18 @@
 
 .PARAMETER NoLeaf
     Skip the leaf step entirely (link only).
+
+.PARAMETER ZellijTarget
+    Override the zellij config directory (mainly for testing).
+
+.PARAMETER NoZellij
+    Skip the zellij step entirely (link only).
+
+.PARAMETER WezTermTarget
+    Override the WezTerm config directory (mainly for testing).
+
+.PARAMETER NoWezTerm
+    Skip the WezTerm step entirely (link only).
 
 .PARAMETER DshHome
     Override the DeepSeek Harness home (default: $env:DSH_HOME, else ~\.dsh).
@@ -82,8 +100,12 @@ param(
     [string]$Target,
     [string]$EmacsTarget,
     [string]$LeafTarget,
+    [string]$ZellijTarget,
+    [string]$WezTermTarget,
     [string]$DshHome,
     [switch]$NoLeaf,
+    [switch]$NoZellij,
+    [switch]$NoWezTerm,
     [switch]$NoDsh,
     [switch]$DshNoInstall
 )
@@ -110,6 +132,14 @@ if (-not $NoDsh -and -not (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'dsh/
 $sourceLeaf = Join-Path $PSScriptRoot 'leaf'
 if (-not $NoLeaf -and -not (Test-Path -LiteralPath (Join-Path $sourceLeaf 'config.toml'))) {
     throw 'Could not find leaf/config.toml next to this script. Run install.ps1 from the root of the dotfiles repository.'
+}
+$sourceZellij = Join-Path $PSScriptRoot 'zellij'
+if (-not $NoZellij -and -not (Test-Path -LiteralPath (Join-Path $sourceZellij 'config.kdl'))) {
+    throw 'Could not find zellij/config.kdl next to this script. Run install.ps1 from the root of the dotfiles repository.'
+}
+$sourceWezTerm = Join-Path $PSScriptRoot 'wezterm'
+if (-not $NoWezTerm -and -not (Test-Path -LiteralPath (Join-Path $sourceWezTerm 'wezterm.lua'))) {
+    throw 'Could not find wezterm/wezterm.lua next to this script. Run install.ps1 from the root of the dotfiles repository.'
 }
 
 # --- resolve the target directories from the environment ---------------------
@@ -162,6 +192,38 @@ if (-not $NoLeaf -and $leafTarget -eq [System.IO.Path]::GetFullPath($HOME)) {
     throw 'refusing to use HOME itself as the leaf config directory; pass -LeafTarget explicitly'
 }
 
+# zellij on Windows keeps its config in a subdirectory of %APPDATA%\Zellij;
+# elsewhere it is $XDG_CONFIG_HOME/zellij. Link exactly where `zellij setup
+# --check` looks, so the themes/ and layouts/ subdirectories come along.
+if ($ZellijTarget) {
+    $zellijTarget = [System.IO.Path]::GetFullPath($ZellijTarget)
+} elseif ($onWindows) {
+    if ([string]::IsNullOrWhiteSpace($env:APPDATA)) {
+        throw '$env:APPDATA is not set; pass -ZellijTarget explicitly.'
+    }
+    $zellijTarget = [System.IO.Path]::GetFullPath((Join-Path $env:APPDATA 'Zellij\config'))
+} else {
+    $base = $env:XDG_CONFIG_HOME
+    if ([string]::IsNullOrWhiteSpace($base)) { $base = Join-Path $HOME '.config' }
+    $zellijTarget = [System.IO.Path]::GetFullPath((Join-Path $base 'zellij'))
+}
+if (-not $NoZellij -and $zellijTarget -eq [System.IO.Path]::GetFullPath($HOME)) {
+    throw 'refusing to use HOME itself as the zellij config directory; pass -ZellijTarget explicitly'
+}
+
+# WezTerm honors $XDG_CONFIG_HOME/wezterm (default ~/.config/wezterm) on every
+# platform, Windows included; a junction needs no Administrator rights.
+if ($WezTermTarget) {
+    $wezTermTarget = [System.IO.Path]::GetFullPath($WezTermTarget)
+} else {
+    $base = $env:XDG_CONFIG_HOME
+    if ([string]::IsNullOrWhiteSpace($base)) { $base = Join-Path $HOME '.config' }
+    $wezTermTarget = [System.IO.Path]::GetFullPath((Join-Path $base 'wezterm'))
+}
+if (-not $NoWezTerm -and $wezTermTarget -eq [System.IO.Path]::GetFullPath($HOME)) {
+    throw 'refusing to use HOME itself as the WezTerm config directory; pass -WezTermTarget explicitly'
+}
+
 if ($DshHome) {
     $dshHome = [System.IO.Path]::GetFullPath($DshHome)
 } elseif (-not [string]::IsNullOrWhiteSpace($env:DSH_HOME)) {
@@ -180,6 +242,10 @@ Write-Step "nvim dir : $Target"
 foreach ($t in $emacsTargets) { Write-Step "emacs dir: $t" }
 if ($NoLeaf) { Write-Info 'leaf dir : skipped (-NoLeaf)' }
 else { Write-Step "leaf dir : $leafTarget" }
+if ($NoZellij) { Write-Info 'zellij   : skipped (-NoZellij)' }
+else { Write-Step "zellij   : $zellijTarget" }
+if ($NoWezTerm) { Write-Info 'wezterm  : skipped (-NoWezTerm)' }
+else { Write-Step "wezterm  : $wezTermTarget" }
 if ($NoDsh) { Write-Info 'dsh      : skipped (-NoDsh)' }
 else { Write-Step "dsh home : $dshHome" }
 if ($DryRun) { Write-Warn 'dry run: nothing will be changed' }
@@ -229,6 +295,18 @@ if ($NoLeaf) {
     & (Join-Path $stepsDir 'leaf.ps1') -Source $sourceLeaf -Target $leafTarget -DryRun:$DryRun
 }
 
+if ($NoZellij) {
+    Write-Info 'skipping zellij configuration (-NoZellij)'
+} else {
+    & (Join-Path $stepsDir 'zellij.ps1') -Source $sourceZellij -Target $zellijTarget -DryRun:$DryRun
+}
+
+if ($NoWezTerm) {
+    Write-Info 'skipping WezTerm configuration (-NoWezTerm)'
+} else {
+    & (Join-Path $stepsDir 'wezterm.ps1') -Source $sourceWezTerm -Target $wezTermTarget -DryRun:$DryRun
+}
+
 if ($NoDsh) {
     Write-Info 'skipping dsh configuration (-NoDsh)'
 } else {
@@ -256,6 +334,8 @@ Write-Info "nvim  : $Target"
 Write-Info "plugins: $dataDir (not versioned)"
 foreach ($t in $emacsTargets) { Write-Info "emacs : $t" }
 if (-not $NoLeaf) { Write-Info "leaf  : $leafTarget" }
+if (-not $NoZellij) { Write-Info "zellij: $zellijTarget" }
+if (-not $NoWezTerm) { Write-Info "wezterm: $wezTermTarget" }
 if (-not $NoDsh) {
     Write-Info "dsh    : $dshHome"
     if ($onWindows) { Write-Info 'dsh profile: desktop (Electron app) - brush lane from the home patch' }

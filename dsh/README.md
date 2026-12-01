@@ -149,13 +149,22 @@ profile 步骤会枚举仓库与 live 两侧的所有 profile，所以 `dsh-tui`
 > 不读 `~/.dsh/profiles/dsh-tui` 的这套链接，因此**不会跟随 dotfiles**；本机用的是
 > 上面的 npm/profile 方式。若改用单文件安装器，需要另外迁移它的配置才能纳入仓库。
 
-**Alacritty 里方向键变成 `[A` / `[B` 字面文本**：dsh-TUI 0.20.2 在原生 Windows 上无条件
-发 `DECSET 9001`（win32-input-mode），而 Alacritty 的 Windows 控制台层不提供该输入记录
-契约；箭头仍是经典 `ESC[A`，被 9001 的拆分/挂起逻辑吃掉了 ESC。这不是终端配置问题。
-上游对 Neovim `:terminal` 的同类症状（#1624 / PR #1630）已用宿主检测 + 环境逃生门修复，
-但 Alacritty 还没进检测名单。本机的 `dsh-tui.cmd` 检测到 `ALACRITTY_*` 时会自动设置
-`DSH_TUI_DISABLE_WIN32_INPUT_MODE=1`；代价是该终端下 Shift+Enter 不再区分（用 Ctrl+J
-换行）。Windows Terminal 保留 9001，不受影响。
+**Alacritty / zellij 里方向键变成 `[A` / `[B` 字面文本**：dsh-TUI 0.20.2 在原生 Windows 上无条件
+发 `DECSET 9001`（win32-input-mode），而 Alacritty 的 Windows 控制台层、zellij 的终端模拟器和
+Neovim `:terminal` 都不提供该输入记录契约；箭头仍是经典 `ESC[A`，被 9001 的拆分/挂起逻辑吃掉
+了 ESC。这不是终端配置问题。上游只修了 Neovim（#1624 / PR #1630），Alacritty / zellij 还没进
+检测名单。
+
+9001 只有 Windows Terminal / conhost 真正支持，而本机基本不用它们，所以直接全局关掉：
+
+- 本机的 `%APPDATA%\npm\dst.cmd` / `dsh-tui.cmd`（不在仓库里）无条件设置
+  `DSH_TUI_DISABLE_WIN32_INPUT_MODE=1`；经 shim 启动的 dst（shell、nvim 右栏）在任何终端里
+  都走经典 VT 输入；
+- `zellij/config.kdl` 的 `env` 块也设同一个变量，给绕过 shim 直接跑 `node .../dsh-tui.js`
+  的情况兜底。`env` 在 pane 创建时生效：改完要新开 pane 或重启 zellij。
+
+代价是 Shift+Enter 不再区分（用 Ctrl+J 换行）。以后如果真要用 Windows Terminal 的
+Shift+Enter，把两个 shim 里那两行 `set` 删掉，只保留 zellij 的 `env` 逃生门即可。
 
 ## 验证
 

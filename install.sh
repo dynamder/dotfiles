@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness and leaf.
+# Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness, leaf, zellij and WezTerm.
 #
 # Target platform: Linux / macOS / WSL. Windows users should run install.ps1.
 #
@@ -11,12 +11,16 @@
 #   emacs.sh  link emacs/ into one or more config directories
 #   dsh.sh    link dsh/ configuration into the DeepSeek Harness home
 #   leaf.sh   link leaf/ (config.toml + themes/) into the leaf config dir
+#   zellij.sh link zellij/ (config.kdl + themes/ + layouts/) into zellij's config dir
+#   wezterm.sh link wezterm/ into WezTerm's config dir
 #
 # The config directories are resolved from the environment, never hard-coded:
 #   nvim  -> ${XDG_CONFIG_HOME:-$HOME/.config}/nvim
 #   emacs -> ~/.emacs.d          (Emacs' own fallback when XDG is absent)
 #   dsh   -> $DSH_HOME, else ~/.dsh
 #   leaf  -> ${XDG_CONFIG_HOME:-$HOME/.config}/leaf
+#   zellij -> ${XDG_CONFIG_HOME:-$HOME/.config}/zellij
+#   wezterm -> ${XDG_CONFIG_HOME:-$HOME/.config}/wezterm
 #
 # Usage: ./install.sh [options]
 set -euo pipefail
@@ -28,14 +32,18 @@ UPDATE=0
 TARGET_OVERRIDE=""
 EMACS_TARGET_OVERRIDE=""
 LEAF_TARGET_OVERRIDE=""
+ZELLIJ_TARGET_OVERRIDE=""
+WEZTERM_TARGET_OVERRIDE=""
 DSH_HOME_OVERRIDE=""
 NO_LEAF=0
+NO_ZELLIJ=0
+NO_WEZTERM=0
 NO_DSH=0
 DSH_NO_INSTALL=0
 
 usage() {
   cat <<'EOF'
-Bootstrap this dotfiles repository as the Neovim, Emacs, dsh and leaf configuration.
+Bootstrap this dotfiles repository as the Neovim, Emacs, dsh, leaf, zellij and WezTerm configuration.
 
 Usage: ./install.sh [options]
 
@@ -50,6 +58,12 @@ Options:
       --leaf-target DIR
                      Override the leaf config directory (default: <config>/leaf)
       --no-leaf      Skip the leaf step entirely
+      --zellij-target DIR
+                     Override the zellij config directory (default: <config>/zellij)
+      --no-zellij    Skip the zellij step entirely
+      --wezterm-target DIR
+                     Override the WezTerm config directory (default: <config>/wezterm)
+      --no-wezterm   Skip the WezTerm step entirely
       --dsh-home DIR Override the DeepSeek Harness home (default: $DSH_HOME or ~/.dsh)
       --no-dsh       Skip the dsh step entirely
       --dsh-no-install
@@ -64,6 +78,8 @@ Links from this repository:
   nvim  -> ${XDG_CONFIG_HOME:-$HOME/.config}/nvim
   emacs -> ~/.emacs.d
   leaf  -> ${XDG_CONFIG_HOME:-$HOME/.config}/leaf
+  zellij -> ${XDG_CONFIG_HOME:-$HOME/.config}/zellij
+  wezterm -> ${XDG_CONFIG_HOME:-$HOME/.config}/wezterm
   dsh   -> files, skills and profile directories under $DSH_HOME (Linux uses
            the web profile; credentials, sessions and caches are never linked)
 
@@ -95,6 +111,18 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --no-leaf)    NO_LEAF=1 ;;
+    --zellij-target)
+      [ $# -ge 2 ] || ddie "--zellij-target needs a directory"
+      ZELLIJ_TARGET_OVERRIDE="$2"
+      shift
+      ;;
+    --no-zellij)  NO_ZELLIJ=1 ;;
+    --wezterm-target)
+      [ $# -ge 2 ] || ddie "--wezterm-target needs a directory"
+      WEZTERM_TARGET_OVERRIDE="$2"
+      shift
+      ;;
+    --no-wezterm) NO_WEZTERM=1 ;;
     --dsh-home)
       [ $# -ge 2 ] || ddie "--dsh-home needs a directory"
       DSH_HOME_OVERRIDE="$2"
@@ -117,6 +145,8 @@ STEPS_DIR="$REPO_ROOT/scripts/sh"
 SOURCE_NVIM="$REPO_ROOT/nvim"
 SOURCE_EMACS="$REPO_ROOT/emacs"
 SOURCE_LEAF="$REPO_ROOT/leaf"
+SOURCE_ZELLIJ="$REPO_ROOT/zellij"
+SOURCE_WEZTERM="$REPO_ROOT/wezterm"
 
 [ -f "$SOURCE_NVIM/init.lua" ] || ddie \
   "cannot find nvim/init.lua next to this script — run it from the dotfiles repository root"
@@ -126,6 +156,12 @@ SOURCE_LEAF="$REPO_ROOT/leaf"
   "cannot find scripts/sh/ — is this a complete checkout of the dotfiles repository?"
 if [ "$NO_LEAF" = 0 ] && [ ! -f "$SOURCE_LEAF/config.toml" ]; then
   ddie "cannot find leaf/config.toml — run the installer from the dotfiles repository root"
+fi
+if [ "$NO_ZELLIJ" = 0 ] && [ ! -f "$SOURCE_ZELLIJ/config.kdl" ]; then
+  ddie "cannot find zellij/config.kdl — run the installer from the dotfiles repository root"
+fi
+if [ "$NO_WEZTERM" = 0 ] && [ ! -f "$SOURCE_WEZTERM/wezterm.lua" ]; then
+  ddie "cannot find wezterm/wezterm.lua — run the installer from the dotfiles repository root"
 fi
 if [ "$NO_DSH" = 0 ] && [ ! -f "$REPO_ROOT/dsh/cordis.patch.yml" ]; then
   ddie "cannot find dsh/cordis.patch.yml — run the installer from the dotfiles repository root"
@@ -172,6 +208,28 @@ case "$LEAF_TARGET" in
     ddie "refusing to use '$LEAF_TARGET' as the leaf config directory" ;;
 esac
 
+if [ -n "$ZELLIJ_TARGET_OVERRIDE" ]; then
+  ZELLIJ_TARGET="$ZELLIJ_TARGET_OVERRIDE"
+else
+  ZELLIJ_TARGET="${XDG_CONFIG_HOME:-$HOME/.config}/zellij"
+fi
+ZELLIJ_TARGET="${ZELLIJ_TARGET%/}"
+case "$ZELLIJ_TARGET" in
+  ""|/|"$HOME"|"${HOME:-/nonexistent}")
+    ddie "refusing to use '$ZELLIJ_TARGET' as the zellij config directory" ;;
+esac
+
+if [ -n "$WEZTERM_TARGET_OVERRIDE" ]; then
+  WEZTERM_TARGET="$WEZTERM_TARGET_OVERRIDE"
+else
+  WEZTERM_TARGET="${XDG_CONFIG_HOME:-$HOME/.config}/wezterm"
+fi
+WEZTERM_TARGET="${WEZTERM_TARGET%/}"
+case "$WEZTERM_TARGET" in
+  ""|/|"$HOME"|"${HOME:-/nonexistent}")
+    ddie "refusing to use '$WEZTERM_TARGET' as the WezTerm config directory" ;;
+esac
+
 if [ -n "$DSH_HOME_OVERRIDE" ]; then
   DSH_HOME_DIR="$DSH_HOME_OVERRIDE"
 elif [ -n "${DSH_HOME:-}" ]; then
@@ -194,6 +252,16 @@ if [ "$NO_LEAF" = 1 ]; then
   info "leaf dir : skipped (--no-leaf)"
 else
   step "leaf dir : $LEAF_TARGET"
+fi
+if [ "$NO_ZELLIJ" = 1 ]; then
+  info "zellij   : skipped (--no-zellij)"
+else
+  step "zellij   : $ZELLIJ_TARGET"
+fi
+if [ "$NO_WEZTERM" = 1 ]; then
+  info "wezterm  : skipped (--no-wezterm)"
+else
+  step "wezterm  : $WEZTERM_TARGET"
 fi
 if [ "$NO_DSH" = 1 ]; then
   info "dsh      : skipped (--no-dsh)"
@@ -257,6 +325,18 @@ else
   bash "$STEPS_DIR/leaf.sh" --source "$SOURCE_LEAF" --target "$LEAF_TARGET" $DRY_FLAG
 fi
 
+if [ "$NO_ZELLIJ" = 1 ]; then
+  info "skipping zellij configuration (--no-zellij)"
+else
+  bash "$STEPS_DIR/zellij.sh" --source "$SOURCE_ZELLIJ" --target "$ZELLIJ_TARGET" $DRY_FLAG
+fi
+
+if [ "$NO_WEZTERM" = 1 ]; then
+  info "skipping WezTerm configuration (--no-wezterm)"
+else
+  bash "$STEPS_DIR/wezterm.sh" --source "$SOURCE_WEZTERM" --target "$WEZTERM_TARGET" $DRY_FLAG
+fi
+
 if [ "$NO_DSH" = 1 ]; then
   info "skipping dsh configuration (--no-dsh)"
 else
@@ -276,6 +356,12 @@ else
   info "emacs : $EMACS_TARGET"
   if [ "$NO_LEAF" = 0 ]; then
     info "leaf  : $LEAF_TARGET"
+  fi
+  if [ "$NO_ZELLIJ" = 0 ]; then
+    info "zellij: $ZELLIJ_TARGET"
+  fi
+  if [ "$NO_WEZTERM" = 0 ]; then
+    info "wezterm: $WEZTERM_TARGET"
   fi
   if [ "$NO_DSH" = 0 ]; then
     info "dsh   : $DSH_HOME_DIR (profile web; credentials and sessions stay local)"
