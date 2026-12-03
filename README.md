@@ -1,6 +1,6 @@
 # dotfiles
 
-我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 写中文文档，也接 Rust / Zig 的开发**（`rust-ts-mode` + `eglot`、`zig-ts-mode` + `zls`）。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略；终端里看 markdown 用 **leaf**，配色和 Emacs 侧同源；窗口用 **zellij**（`zellij terminal` 原生窗口，字体和配色对齐 Alacritty），终端本身用 **WezTerm**（Rosé Pine 配色、原生标签栏，默认 shell 是 nushell）。
+我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 走 Doom，私有配置单独放在 `emacs/`**。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略；终端里看 markdown 用 **leaf**，配色和 Emacs 侧同源；窗口用 **zellij**（`zellij terminal` 原生窗口，字体和配色对齐 Alacritty），终端本身用 **WezTerm**（Rosé Pine 配色、原生标签栏，默认 shell 是 nushell）。
 
 六套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
 
@@ -42,11 +42,11 @@ dotfiles/
 │   ├── profiles/        # 四个 profile 的 patch 与 package.json
 │   ├── skills/          # 自写 skill
 │   └── win32/           # Windows 专属的 dsh-brush-local 插件
-├── emacs/               # 真正的 Emacs 配置，会被链接到 ~/.emacs.d
-│   ├── early-init.el    # 帧创建前：关 chrome、定字体
-│   ├── init.el          # 入口，只做装配
-│   ├── lisp/            # packages / ui / completion / markdown / git / rust / zig
-│   └── themes/          # 自己写的 rose-pine（main / moon / dawn）
+├── emacs/               # Doom 的私有配置（$DOOMDIR），链到 ~/.config/doom
+│   ├── init.el          # 启用哪些 Doom 模块
+│   ├── config.el        # 个人配置（字体、主题、键位）
+│   ├── packages.el      # 额外包、以及必需时的 recipe 覆盖
+│   └── themes/          # rose-pine 三个变体（与 leaf/zellij 同一套色板）
 ├── leaf/                # leaf（终端 markdown 查看器）配置，链到 %APPDATA%\leaf
 │   ├── config.toml      # 默认主题、编辑器、watch
 │   └── themes/          # rose-pine 三个变体（与 emacs/themes 同一套色板）
@@ -65,8 +65,8 @@ dotfiles/
 
 | 系统 | nvim 配置目录 | emacs 配置目录 | leaf 配置目录 | zellij 配置目录 | wezterm 配置目录 |
 | --- | --- | --- | --- | --- | --- |
-| Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.emacs.d` **和** `~/.emacs.d`（两个都链） | `%APPDATA%\leaf` | `%APPDATA%\Zellij\config` | `%USERPROFILE%\.config\wezterm` |
-| Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `~/.emacs.d` | `$XDG_CONFIG_HOME/leaf`（默认 `~/.config/leaf`） | `$XDG_CONFIG_HOME/zellij`（默认 `~/.config/zellij`） | `$XDG_CONFIG_HOME/wezterm`（默认 `~/.config/wezterm`） |
+| Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.doom.d`、`~\.doom.d` **和** `~/.config/doom`（三个都链） | `%APPDATA%\leaf` | `%APPDATA%\Zellij\config` | `%USERPROFILE%\.config\wezterm` |
+| Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `$XDG_CONFIG_HOME/doom`（默认 `~/.config/doom`） | `$XDG_CONFIG_HOME/leaf`（默认 `~/.config/leaf`） | `$XDG_CONFIG_HOME/zellij`（默认 `~/.config/zellij`） | `$XDG_CONFIG_HOME/wezterm`（默认 `~/.config/wezterm`） |
 
 ### 安装脚本结构
 
@@ -84,16 +84,21 @@ dotfiles/
 
 `install.ps1` 的 `-NoDeps` / `-NoPlugins` / `-NoDsh` / `-DshNoInstall` / `-NoLeaf` / `-NoZellij` / `-NoWezTerm` 会转发给对应步骤；两个入口的参数完全一致。
 
-### Windows 上为什么链两个位置
+### Windows 上为什么链三个位置
 
-Emacs 在 Windows 上按**启动时的环境**决定去哪找配置：
+Doom 的私有配置目录是 `$DOOMDIR`，默认按**启动时的环境**解析：
 
-- 环境里有 `HOME` → 用 `$HOME\.emacs.d`（从 Git Bash 一类终端启动时会继承）
-- 没有 `HOME` → Emacs 自己把 `HOME` 设成 `%APPDATA%`，即 `%APPDATA%\.emacs.d`（从开始菜单 / 资源管理器启动）
+- 环境里有 `HOME` → 用 `$HOME/.config/doom`
+- 没有 `HOME` → Emacs 自己把 `HOME` 设成 `%APPDATA%`，Doom 回落到 `%APPDATA%\.doom.d`
 
-`HOME` 不是 Windows 默认环境变量，所以同一个 Emacs 换个方式启动就可能读另一个目录。安装脚本不猜，**两处都链到同一个仓库**，怎么启动都对。
+麻烦的是 `doom sync` 会把**当时解析到的路径**写进生成的启动文件
+（`.local/etc/@/init.NN.el`），而且保留 `~/.doom.d` 这种相对写法。于是「在一种环境里
+sync、在另一种环境里启动」就可能整个跳过 `config.el`（字体、键位全部不生效，而且
+不报错）。安装脚本不猜，**三个位置都链到同一个仓库**，两种启动环境都能命中。
 
-Linux / macOS 上 `HOME` 一定存在，只链 `~/.emacs.d`。这里不用 `~/.config/emacs`：Emacs 的判定是「`~/.emacs.d` 存在就用它，否则 `$XDG_CONFIG_HOME/emacs`，都没有再回落到 `~/.emacs.d`」，统一用前者三平台一致。
+Linux / macOS 上 `HOME` 一定存在，只链 `$XDG_CONFIG_HOME/doom`。
+
+Doom 的**核心**（`doomemacs/core`）不在本仓库：clone 到 `~/.config/emacs`（Emacs 29+ 也可以用 `~/.emacs.d`，但两者只能留一个，否则 Emacs 只加载先找到的那个）。核心启动时读 `$DOOMDIR/init.el`，也就是仓库里的 `emacs/init.el`。
 
 ### Windows（PowerShell）
 
@@ -120,7 +125,7 @@ cd ~/dotfiles
 - 装失败只警告，不中断，剩下的步骤照常；
 - 不想让脚本动包管理器就加 `--no-deps`（PowerShell：`-NoDeps`）。
 
-Emacs 不自动联网：启动只读本地缓存，装依赖是显式动作。装完之后在 Emacs 里跑一次 `M-x my/bootstrap-packages`（或命令行 `emacs --batch -l ~/.emacs.d/init.el --eval "(my/bootstrap-packages)"`），再重启。某个源不通会自动换镜像，官方源优先。详见 [emacs/README.md](emacs/README.md)。
+Doom 要先有核心、再装包：`git clone --depth 1 https://github.com/doomemacs/core ~/.config/emacs`，然后跑一次 `doom sync`。之后改了 `init.el`（增删模块）或 `packages.el` 也要再 `doom sync`。详见 [emacs/README.md](emacs/README.md)。
 
 > `install.sh` 只面向 Linux / macOS / WSL（POSIX 环境）。Windows 请用 `install.ps1`，两者逻辑一致，只是链接方式不同。
 
@@ -186,21 +191,16 @@ powershell -ExecutionPolicy Bypass -File .\tests\dsh-link.ps1
 
 ## Emacs 配置
 
-主力是中文 Markdown；Rust / Zig 则吃 Emacs 30 的内置能力——`rust-ts-mode` + `eglot`、
-`zig-ts-mode` + `zls`，没有 evil。git 不装 magit，`C-c g` 直接调出已在用的 lazygit。
+Emacs 走 Doom：核心是上游 `doomemacs/core`，clone 在 `~/.config/emacs`；本仓库只放私有配置（`$DOOMDIR`），链到 `~/.config/doom`。
 
-- 主题是自己按[官方色板](https://rosepinetheme.com/palette/)写的 `rose-pine`，三个变体，`C-c t` 切换
-- 补全用 vertico + orderless + marginalia + consult；buffer 内补全走 corfu + cape，
-  `C-.` / `C-;` 用 embark 对候选直接做操作
-- 字体：`JetBrainsMono NF` / `Noto Serif SC`（Windows 名），Linux 上自动换成
-  `JetBrainsMonoNL Nerd Font` / `Noto Serif CJK SC`
-- Markdown：软换行、比例字体、居中窄栏、CJK 表格对齐、mermaid 图预览（`C-c C-m`）
-- Rust / Zig：tree-sitter 高亮 + eglot（rust-analyzer / zls）+ 保存时 rustfmt / zig fmt
-- 语法库要单独编译：装好依赖后跑一次 `M-x my/install-treesit-grammars`
-- Windows 与 Linux（CachyOS / Arch）共用一套配置，系统依赖见
-  [emacs/README.md](emacs/README.md) 的「跨平台」一节
+- 模块开关在 `init.el` 的 `(doom! ...)` 列表里，改完跑一次 `doom sync`
+- 个人设置放 `config.el`；`packages.el` 只放额外包和必要的 recipe 覆盖
+- 目前 `packages.el` 有一条 `shift-number` 的镜像覆盖：上游 recipe 在 Codeberg，这台机器出口 IP 被 Codeberg 限流（HTTP 429），改走 GitHub 的 `emacsmirror/shift-number`
+- 主题是自写的 Rosé Pine 三个变体（`emacs/themes/`），默认 `rose-pine`，`C-c t` 在 main / moon / dawn 间切换；字体也在 `config.el` 里调
+- 改 `config.el` 或主题文件重启 Emacs 即可；只有改 `init.el` / `packages.el` 才需要 `doom sync`
+- 排错先跑 `doom doctor`；`doom sync` 会写 `.local/state/logs/` 下的日志
 
-细节、键位速查和排错见 [emacs/README.md](emacs/README.md)。
+细节见 [emacs/README.md](emacs/README.md)。
 
 ## leaf 配置
 
@@ -285,7 +285,7 @@ nvim --headless "+Lazy! restore" +qa   # 按 lazy-lock.json 对齐插件版本
 
 nvim 插件本体装在 Neovim 的 data 目录里（Windows：`%LOCALAPPDATA%\nvim-data`），**不进仓库**。仓库里只跟 `lazy-lock.json`，保证各设备版本一致。
 
-Emacs 的包由 `package.el` 管，装在 `~/.emacs.d/elpa/`（已被 `emacs/.gitignore` 排除），**同样不进仓库**。换机器时第一次启动会按 `init.el` 里的声明重新下载。
+Doom 的包由 straight 管，装在核心目录的 `.local/straight/`（`~/.config/emacs/.local/`），**不进仓库**。换机器时 clone 核心后跑一次 `doom sync` 重新下载。
 
 dsh 的 profile 目录整目录链进仓库，`node_modules/`、`.plugin-manager/` 和备份文件都在 `dsh/.gitignore` 里；换机器后跑一次安装脚本即可（Windows 会执行 `dsh plugin --profile desktop install`，Linux 的 web profile 没有依赖）。
 
@@ -305,8 +305,12 @@ dsh 的 profile 目录整目录链进仓库，`node_modules/`、`.plugin-manager
 # PowerShell
 Remove-Item "$env:LOCALAPPDATA\nvim"          # 只删链接，不动仓库
 Move-Item "$env:LOCALAPPDATA\nvim.bak-20250101-120000" "$env:LOCALAPPDATA\nvim"
-Remove-Item "$HOME\.emacs.d"
-Move-Item "$HOME\.emacs.d.bak-20250101-120000" "$HOME\.emacs.d"
+Remove-Item "$HOME\.config\doom"
+Move-Item "$HOME\.config\doom.bak-20250101-120000" "$HOME\.config\doom"
+Remove-Item "$HOME\.doom.d"
+Move-Item "$HOME\.doom.d.bak-20250101-120000" "$HOME\.doom.d"
+Remove-Item "$env:APPDATA\.doom.d"
+Move-Item "$env:APPDATA\.doom.d.bak-20250101-120000" "$env:APPDATA\.doom.d"
 Remove-Item "$env:APPDATA\leaf"
 Move-Item "$env:APPDATA\leaf.bak-20250101-120000" "$env:APPDATA\leaf"
 Remove-Item "$env:APPDATA\Zellij\config"
@@ -319,8 +323,8 @@ Move-Item "$HOME\.config\wezterm.bak-20250101-120000" "$HOME\.config\wezterm"
 # bash
 rm ~/.config/nvim
 mv ~/.config/nvim.bak-20250101-120000 ~/.config/nvim
-rm ~/.emacs.d
-mv ~/.emacs.d.bak-20250101-120000 ~/.emacs.d
+rm ~/.config/doom
+mv ~/.config/doom.bak-20250101-120000 ~/.config/doom
 rm ~/.config/leaf
 mv ~/.config/leaf.bak-20250101-120000 ~/.config/leaf
 rm ~/.config/zellij

@@ -4,8 +4,8 @@
 
 ;;; Commentary:
 ;;
-;; Rosé Pine 的 dawn 变体，唯一的浅色方案（#faf4ed / #575279）。
-;; 白天写长文时比深色底舒服，其余结构完全一致。
+;; Rosé Pine 的 dawn 变体：浅色底（#faf4ed），其余结构完全一致，
+;; 共用 rose-pine-common.el。
 
 ;;; Code:
 

@@ -1,10 +1,10 @@
-# Link the Emacs config into one or more target directories.
+# Link the Doom config ($DOOMDIR) into one or more target directories.
 #
-# On Windows Emacs picks its config directory from the environment that starts
-# it, so install.ps1 passes both %APPDATA%\.emacs.d and ~\.emacs.d.
+# Doom looks for its config in ~/.config/doom when HOME is inherited, and in
+# %APPDATA%\.doom.d when Emacs has to invent HOME, so install.ps1 passes both.
 #
 # Runnable on its own:
-#   .\scripts\ps\emacs.ps1 -Source .\emacs -Targets "$HOME\.emacs.d" -DryRun
+#   .\scripts\ps\emacs.ps1 -Source .\emacs -Targets "$HOME\.config\doom" -DryRun
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)][string]$Source,

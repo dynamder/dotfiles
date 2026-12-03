@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Link the Emacs config into one or more target directories.
+# Link the Doom config ($DOOMDIR) into one or more target directories.
 #
-# On Windows Emacs picks its config directory from the environment that starts
-# it, so install.ps1 passes both %APPDATA%\.emacs.d and ~\.emacs.d; on
-# Linux/macOS install.sh passes ~/.emacs.d only.
+# Doom looks for its config in $XDG_CONFIG_HOME/doom (default ~/.config/doom);
+# on Windows install.ps1 also links %APPDATA%\.doom.d, the fallback Emacs uses
+# when it has to invent HOME.
 #
 # Runnable on its own:
-#   ./scripts/sh/emacs.sh --source ./emacs --target "$HOME/.emacs.d" --dry-run
+#   ./scripts/sh/emacs.sh --source ./emacs --target "$HOME/.config/doom" --dry-run
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

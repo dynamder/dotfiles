@@ -24,8 +24,8 @@
     Config directories are resolved from the environment, never hard-coded:
       nvim   Windows: %LOCALAPPDATA%\nvim
              else:    $XDG_CONFIG_HOME/nvim (default ~/.config/nvim)
-      emacs  Windows: %APPDATA%\.emacs.d AND ~\.emacs.d (both, see README)
-             else:    ~/.emacs.d
+      emacs  Windows: %APPDATA%\.doom.d, ~\.doom.d AND ~\.config\doom (all three, see README)
+             else:    $XDG_CONFIG_HOME/doom (default ~/.config/doom)
       dsh    $env:DSH_HOME, else ~\.dsh
       leaf   Windows: %APPDATA%\leaf
              else:    $XDG_CONFIG_HOME/leaf (default ~/.config/leaf)
@@ -158,17 +158,23 @@ if (-not $Target) {
 }
 $Target = [System.IO.Path]::GetFullPath($Target)
 
-# Emacs on Windows picks its config directory from the environment that starts
-# it: $HOME\.emacs.d when HOME is inherited, %APPDATA%\.emacs.d when Emacs sets
-# HOME itself. Both are linked rather than guessing.
+# Doom resolves $DOOMDIR differently depending on the environment: ~/.config/doom
+# when HOME is inherited, %APPDATA%\.doom.d when Emacs has to invent HOME. On top
+# of that, `doom sync` bakes whichever of those was current into the generated
+# profile init (`.local/etc/@/init.NN.el`) using the literal `~/.doom.d` spelling,
+# so a later start under the other HOME state can miss the config entirely. Link
+# all three spellings to the same repo.
 if ($EmacsTarget) {
     $emacsTargets = @([System.IO.Path]::GetFullPath($EmacsTarget))
 } else {
     $candidates = @()
     if (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
-        $candidates += (Join-Path $env:APPDATA '.emacs.d')
+        $candidates += (Join-Path $env:APPDATA '.doom.d')
     }
-    $candidates += (Join-Path $HOME '.emacs.d')
+    $candidates += (Join-Path $HOME '.doom.d')
+    $configBase = $env:XDG_CONFIG_HOME
+    if ([string]::IsNullOrWhiteSpace($configBase)) { $configBase = Join-Path $HOME '.config' }
+    $candidates += (Join-Path $configBase 'doom')
     $emacsTargets = @($candidates |
         ForEach-Object { [System.IO.Path]::GetFullPath($_) } |
         Select-Object -Unique)
@@ -342,7 +348,7 @@ if (-not $NoDsh) {
     else { Write-Info 'dsh profile: web - bash from the shipped base; API key lives outside the repo' }
 }
 if (Test-Command 'emacs') {
-    Write-Info 'Emacs does not auto-install: run M-x my/bootstrap-packages once inside it.'
+    Write-Info 'Doom core is not versioned here: clone it to ~/.config/emacs, then run doom sync.'
 } else {
-    Write-Warn 'emacs is not on PATH; once installed, run M-x my/bootstrap-packages inside it.'
+    Write-Warn 'emacs is not on PATH; install Emacs, clone Doom to ~/.config/emacs, then run doom sync.'
 }

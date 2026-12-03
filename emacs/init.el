@@ -1,116 +1,205 @@
-;;; init.el --- 个人 Emacs 配置入口 -*- lexical-binding: t; -*-
+;;; $DOOMDIR/init.el -*- lexical-binding: t; -*-
 
-;; SPDX-License-Identifier: MIT
+;; This file controls what Doom modules are enabled and what order they load
+;; in. Remember to run 'doom sync' after modifying it!
 
-;;; Commentary:
+;; NOTE: Press 'SPC h d h' (or 'C-h d h' for non-vim users) to access Doom's
+;;   documentation. There you'll find a link to Doom's Module Index where all of
+;;   our modules are listed, including what flags they support.
+
+;; NOTE: Move your cursor over a module's name (or its flags) and press 'K' (or
+;;   'C-c c k' for non-vim users) to view its documentation. This works on flags
+;;   as well (those symbols that start with a plus).
 ;;
-;; 这个文件只做装配，具体内容分在 lisp/ 下：
-;;
-;;   my-packages.el    包源、代理、探测/下载、M-x my/bootstrap-packages
-;;   my-ui.el          字体、主题、窗口外观、modeline
-;;   my-completion.el  补全与搜索
-;;   my-markdown.el    markdown 写作环境
-;;   my-git.el         git：用 lazygit 当界面（C-c g）
-;;   my-treesit.el     tree-sitter 语法库：源地址、编译器、M-x my/install-treesit-grammars
-;;   my-rust.el        Rust：rust-ts-mode + eglot + rustfmt
-;;   my-zig.el         Zig：zig-ts-mode + zls + zig fmt
-;;
-;; 启动路径上不联网、不 spawn 进程。装包是显式命令。
-;; 改哪一块就 C-x C-e 求值哪一块，不用重启。
+;;   Alternatively, press 'gd' (or 'C-c c d') on a module to browse its
+;;   directory (for easy access to its source code).
 
-;;; Code:
+(doom! :input
+       ;;bidi              ; (tfel ot) thgir etirw uoy gnipleh
+       ;;chinese
+       ;;japanese
+       ;;layout            ; auie,ctsrnm is the superior home row
 
-(add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
+       :completion
+       ;;company           ; the ultimate code completion backend
+       (corfu +orderless)  ; complete with cap(f), cape and a flying feather!
+       ;;helm              ; the *other* search engine for love and life
+       ;;ido               ; the other *other* search engine...
+       ;;ivy               ; a search engine for love and life
+       vertico           ; the search engine of the future
 
-;; 登录 shell 是 nushell。Emacs 按 SHELL 环境变量把 `shell-file-name' 设成
-;; /usr/bin/nu，而 dired 重列单个文件（`dired-add-entry'，比如在 dired 里存盘后
-;; 补那一行）走的是 shell：
-;;
-;;     nu -c '\ls -d --dired -N -al -- 文件名'
-;;
-;; 开头那个反斜杠是 Emacs「绕开 shell 别名」的 POSIX 写法，nu 却把它当成命令名
-;; 的一部分，于是只得到 `nu::shell::external_command: Command `\ls' not found'，
-;; 命令输出为空，条目插不进 dired 缓冲区。整目录列表反而没事，因为那条路径是
-;; `call-process' 直接跑 GNU ls，根本不经过 shell——所以症状是「dired 大体正常，
-;; 只在个别操作上悄悄坏掉」。
-;;
-;; 这里只把 shell 这一层换回 bash，别处（M-x shell、vterm）想继续用 nu 就设
-;; `explicit-shell-file-name'，不要动 `shell-file-name'。
-(setq shell-file-name (or (executable-find "bash") "/bin/sh"))
+       :ui
+       ;;deft              ; notational velocity for Emacs
+       doom              ; what makes DOOM look the way it does
+       dashboard         ; a nifty splash screen for Emacs
+       ;;doom-quit         ; DOOM quit-message prompts when you quit Emacs
+       ;;(emoji +unicode)  ; 🙂
+       hl-todo           ; highlight TODO/FIXME/NOTE/DEPRECATED/HACK/REVIEW
+       ;;indent-guides     ; highlighted indent columns
+       ;;ligatures         ; ligatures and symbols to make your code pretty again
+       ;;minimap           ; show a map of the code on the side
+       modeline          ; snazzy, Atom-inspired modeline, plus API
+       ;;nav-flash         ; blink cursor line after big motions
+       ;;neotree           ; a project drawer, like NERDTree for vim
+       ophints           ; highlight the region an operation acts on
+       (popup +defaults)   ; tame sudden yet inevitable temporary windows
+       ;;smooth-scroll     ; So smooth you won't believe it's not butter
+       ;;tabs              ; a tab bar for Emacs
+       ;;treemacs          ; a project drawer, like neotree but cooler
+       ;;unicode           ; extended unicode support for various languages
+       (vc-gutter +pretty) ; vcs diff in the fringe
+       vi-tilde-fringe   ; fringe tildes to mark beyond EOB
+       ;;window-select     ; visually switch windows
+       workspaces        ; tab emulation, persistence & separate workspaces
+       ;;zen               ; distraction-free coding or writing
 
-(defvar my/load-times nil
-  "各模块加载耗时，形如 ((模块 . 秒) ...)，供 `my/startup-report' 查看。")
+       :editor
+       (evil +everywhere); come to the dark side, we have cookies
+       file-templates    ; auto-snippets for empty files
+       fold              ; (nigh) universal code folding
+       ;;(format +onsave)  ; automated prettiness
+       ;;god               ; run Emacs commands without modifier keys
+       ;;lispy             ; vim for lisp, for people who don't like vim
+       ;;multiple-cursors  ; editing in many places at once
+       ;;objed             ; text object editing for the innocent
+       ;;parinfer          ; turn lisp into python, sort of
+       ;;rotate-text       ; cycle region at point between text candidates
+       snippets          ; my elves. They type so I don't have to
+       (whitespace +guess +trim)  ; a butler for your whitespace
+       ;;word-wrap         ; soft wrapping with language-aware indent
 
-(defvar my/pre-init-total
-  (and before-init-time (float-time (time-since before-init-time)))
-  "进入 init.el 之前已经花掉的时间（进程启动 + dump + early-init）。
-在这台机器上若它偏大，说明慢在 Emacs 自身而不是配置。")
+       :emacs
+       dired             ; making dired pretty [functional]
+       electric          ; smarter, keyword-based electric-indent
+       ;;eww               ; the internet is gross
+       ;;ibuffer           ; interactive buffer management
+       tramp             ; remote files at your arthritic fingertips
+       undo              ; persistent, smarter undo for your inevitable mistakes
+       vc                ; version-control and Emacs, sitting in a tree
 
-(defvar my/init-total nil
-  "启动总耗时（秒）。在 `after-init-hook' 里记下——必须那时算，不能等用户调用
-报告命令时现算，否则算的是「启动完到现在过了多久」。")
+       :term
+       ;;eshell            ; the elisp shell that works everywhere
+       ;;shell             ; simple shell REPL for Emacs
+       ;;term              ; basic terminal emulator for Emacs
+       ;;vterm             ; almost the best terminal emulation in Emacs
+       ;;ghostel           ; the best terminal emulation in Emacs
 
-(defun my/startup-report ()
-  "显示启动耗时拆解：进入 init 前 / 各模块 / init 之后，排「启动慢」用。"
-  (interactive)
-  (let* ((total (or my/init-total
-                    (and before-init-time (time-since before-init-time))))
-         (total (float-time total))
-         (pre (or my/pre-init-total 0))
-         (sum (apply #'+ (mapcar #'cdr my/load-times)))
-         (post (max 0 (- total pre sum))))
-    (message "startup %.2fs (before-init %.2fs, modules %.2fs, after %.2fs) | %s"
-             total pre sum post
-             (mapconcat (lambda (c) (format "%s %.2fs" (car c) (cdr c)))
-                        (reverse my/load-times)
-                        " | "))))
+       :checkers
+       syntax              ; tasing you for every semicolon you forget
+       ;;(spell +flyspell) ; tasing you for misspelling mispelling
+       ;;grammar           ; tasing grammar mistake every you make
 
-;; 依赖是否就绪由 my-packages.el 判断——只有它 `package-initialize' 之后
-;; 才看得见索引缓存里有什么。这里只提供一个默认值，免得别的模块读到 void。
-;;
-;; **不要**在这个位置自己算：这一刻 `package-archive-contents' 还是空的，
-;; 算出来永远是 nil，下面所有 `(when my/packages-ready ...)' 的整段会被静默
-;; 跳过（vertico / markdown-mode / apheleia 全不加载，但 Emacs 照样起来）。
-(require 'package)
-(defvar my/packages-ready nil
-  "第三方依赖是否就绪。由 my-packages.el 在 `package-initialize' 之后设置。")
+       :tools
+       ;;ansible
+       ;;biblio            ; Writes a PhD for you (citation needed)
+       ;;collab            ; buffers with friends
+       ;;debugger          ; stepping through code, to help you add bugs
+       ;;direnv
+       ;;docker
+       ;;editorconfig      ; let someone else argue about tabs vs spaces
+       ;;ein               ; tame Jupyter notebooks with emacs
+       (eval +overlay)     ; run code, run (also, repls)
+       lookup              ; navigate your code and its documentation
+       ;;llm               ; when I said you needed friends, I didn't mean...
+       ;;(lsp +eglot)      ; M-x vscode
+       magit             ; a git porcelain for Emacs
+       ;;make              ; run make tasks from Emacs
+       ;;pass              ; password manager for nerds
+       ;;pdf               ; pdf enhancements
+       ;;terraform         ; infrastructure as code
+       ;;tmux              ; an API for interacting with tmux
+       ;;tree-sitter       ; syntax and parsing, sitting in a tree...
+       ;;upload            ; map local to remote projects via ssh/ftp
 
-;; 任何一个模块炸掉都不该让整个 Emacs 起不来。
-;; my-ui 里"不依赖包"的部分（字体、主题、窗口）排在 modeline 之前，
-;; 所以即使依赖缺失，外观设置也照样生效。
-(dolist (module '(my-packages my-ui my-completion my-markdown
-                  my-git my-treesit my-rust my-zig))
-  (let ((t0 (float-time)))
-    (condition-case err
-        (require module)
-      (error
-       (if my/packages-ready
-           (message "Module %s failed: %s" module (error-message-string err))
-         (message "Module %s skipped (dependencies missing)" module))))
-    (push (cons module (- (float-time) t0)) my/load-times)))
+       :os
+       (:if (featurep :system 'macos) macos)  ; improve compatibility with macOS
+       ;;tty               ; improve the terminal Emacs experience
 
-;; Customize 界面写出来的东西单独存，别污染这个文件。
-(setq custom-file (expand-file-name "custom.el" user-emacs-directory))
-(when (file-exists-p custom-file)
-  (load custom-file t t))
+       :lang
+       ;;ada               ; In strong typing we (blindly) trust
+       ;;(agda +local)     ; types of types of types of types...
+       ;;beancount         ; mind the GAAP
+       ;;(cc +lsp)         ; C > C++ == 1
+       ;;clojure           ; java with a lisp
+       ;;common-lisp       ; if you've seen one lisp, you've seen them all
+       ;;coq               ; proofs-as-programs
+       ;;crystal           ; ruby at the speed of c
+       ;;csharp            ; unity, .NET, and mono shenanigans
+       ;;data              ; config/data formats
+       ;;(dart +flutter)   ; paint ui and not much else
+       ;;dhall
+       ;;elixir            ; erlang done right
+       ;;elm               ; care for a cup of TEA?
+       emacs-lisp        ; drown in parentheses
+       ;;erlang            ; an elegant language for a more civilized age
+       ;;ess               ; emacs speaks statistics
+       ;;factor
+       ;;faust             ; dsp, but you get to keep your soul
+       ;;fortran           ; in FORTRAN, GOD is REAL (unless declared INTEGER)
+       ;;fsharp            ; ML stands for Microsoft's Language
+       ;;fstar             ; (dependent) types and (monadic) effects and Z3
+       ;;gdscript          ; the language you waited for
+       ;;(go +lsp)         ; the hipster dialect
+       ;;(graphql +lsp)    ; Give queries a REST
+       ;;(haskell +lsp)    ; a language that's lazier than I am
+       ;;hy                ; readability of scheme w/ speed of python
+       ;;idris             ; a language you can depend on
+       ;;json              ; At least it ain't XML
+       ;;janet             ; Fun fact: Janet is me!
+       ;;(java +lsp)       ; the poster child for carpal tunnel syndrome
+       ;;javascript        ; all(hope(abandon(ye(who(enter(here))))))
+       ;;julia             ; a better, faster MATLAB
+       ;;kotlin            ; a better, slicker Java(Script)
+       ;;latex             ; writing papers in Emacs has never been so fun
+       ;;lean              ; for folks with too much to prove
+       ;;ledger            ; be audit you can be
+       ;;lua               ; one-based indices? one-based indices
+       markdown          ; writing docs for people to ignore
+       ;;nim               ; python + lisp at the speed of c
+       ;;nix               ; I hereby declare "nix geht mehr!"
+       ;;ocaml             ; an objective camel
+       ;;odin              ; C, minus its footguns
+       org               ; organize your plain life in plain text
+       ;;php               ; perl's insecure younger brother
+       ;;plantuml          ; diagrams for confusing people more
+       ;;graphviz          ; diagrams for confusing yourself even more
+       ;;purescript        ; javascript, but functional
+       ;;python            ; beautiful is better than ugly
+       ;;qt                ; the 'cutest' gui framework ever
+       ;;racket            ; a DSL for DSLs
+       ;;raku              ; the artist formerly known as perl6
+       ;;rest              ; Emacs as a REST client
+       ;;rst               ; ReST in peace
+       ;;(ruby +rails)     ; 1.step {|i| p "Ruby is #{i.even? ? 'love' : 'life'}"}
+       ;;(rust +lsp)       ; Fe2O3.unwrap().unwrap().unwrap().unwrap()
+       ;;scad              ; trust the preview, regret the render
+       ;;scala             ; java, but good
+       ;;(scheme +guile)   ; a fully conniving family of lisps
+       sh                ; she sells {ba,z,fi}sh shells on the C xor
+       ;;sml
+       ;;solidity          ; do you need a blockchain? No.
+       ;;swift             ; who asked for emoji variables?
+       ;;terra             ; Earth and Moon in alignment for performance.
+       ;;web               ; the tubes
+       ;;yaml              ; JSON, but readable
+       ;;zig               ; C, but simpler
 
-;; 启动总耗时必须在「启动结束的那一刻」记下来。
-;; 不能用 `(time-since before-init-time)' 在报告命令里现算——那算的是
-;; 「启动完之后又过了多久」，用户过一会儿再看就会得到几十秒的假数字。
-;; 用具名函数挂 hook，重复 load 这个文件也不会叠加。
-(defun my/--record-init-time ()
-  "在启动结束时记录总耗时。"
-  (when (and before-init-time after-init-time)
-    (setq my/init-total
-          (float-time (time-subtract after-init-time before-init-time)))
-    (when (> my/init-total 3)
-      (message "Slow startup: %.1fs. Run M-x my/startup-report for a breakdown."
-               my/init-total))))
+       :email
+       ;;(mu4e +org +gmail)
+       ;;notmuch
+       ;;(wanderlust +gmail)
 
-(add-hook 'after-init-hook #'my/--record-init-time)
+       :app
+       ;;calendar
+       ;;emms
+       ;;everywhere        ; *leave* Emacs!? You must be joking
+       ;;irc               ; how neckbeards socialize
+       ;;(rss +org)        ; emacs as an RSS reader
 
-;; 放在最后，让它留在 echo area 里。
-(unless my/packages-ready
-  (message "Dependencies missing: run M-x my/bootstrap-packages, then restart Emacs."))
+       :config
+       ;;literate
+       (default +bindings +smartparens))
 
-;;; init.el ends here
+;; If you're a dark-mode user who suffers from the "flash of white Emacs" when
+;; you first open Emacs, uncomment this (and adjust the color as you like).
+;; (add-to-list 'initial-frame-alist '(background-color . "#000000"))

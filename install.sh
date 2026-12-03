@@ -16,7 +16,7 @@
 #
 # The config directories are resolved from the environment, never hard-coded:
 #   nvim  -> ${XDG_CONFIG_HOME:-$HOME/.config}/nvim
-#   emacs -> ~/.emacs.d          (Emacs' own fallback when XDG is absent)
+#   emacs -> ${XDG_CONFIG_HOME:-$HOME/.config}/doom   (Doom's $DOOMDIR)
 #   dsh   -> $DSH_HOME, else ~/.dsh
 #   leaf  -> ${XDG_CONFIG_HOME:-$HOME/.config}/leaf
 #   zellij -> ${XDG_CONFIG_HOME:-$HOME/.config}/zellij
@@ -54,7 +54,7 @@ Options:
   -u, --update       Run "git pull --ff-only" before linking
   -t, --target DIR   Override the Neovim config directory (for testing)
   -E, --emacs-target DIR
-                     Override the Emacs config directory (default: ~/.emacs.d)
+                     Override the Emacs config directory (default: <config>/doom)
       --leaf-target DIR
                      Override the leaf config directory (default: <config>/leaf)
       --no-leaf      Skip the leaf step entirely
@@ -76,7 +76,7 @@ Environment:
 
 Links from this repository:
   nvim  -> ${XDG_CONFIG_HOME:-$HOME/.config}/nvim
-  emacs -> ~/.emacs.d
+  emacs -> ${XDG_CONFIG_HOME:-$HOME/.config}/doom
   leaf  -> ${XDG_CONFIG_HOME:-$HOME/.config}/leaf
   zellij -> ${XDG_CONFIG_HOME:-$HOME/.config}/zellij
   wezterm -> ${XDG_CONFIG_HOME:-$HOME/.config}/wezterm
@@ -180,7 +180,7 @@ fi
 if [ -n "$EMACS_TARGET_OVERRIDE" ]; then
   EMACS_TARGET="$EMACS_TARGET_OVERRIDE"
 else
-  EMACS_TARGET="$HOME/.emacs.d"
+  EMACS_TARGET="${XDG_CONFIG_HOME:-$HOME/.config}/doom"
 fi
 
 [ -n "$TARGET" ] || ddie "resolved an empty target directory; pass --target DIR"
@@ -367,8 +367,8 @@ else
     info "dsh   : $DSH_HOME_DIR (profile web; credentials and sessions stay local)"
   fi
   if have emacs; then
-    info "Emacs 不自动联网：进 Emacs 后跑一次 M-x my/bootstrap-packages 装依赖（见 emacs/README.md）。"
+    info "Doom core 不在本仓库：clone 到 ~/.config/emacs，然后跑一次 doom sync（见 emacs/README.md）。"
   else
-    warn "emacs 不在 PATH 上；装好之后进 Emacs 跑一次 M-x my/bootstrap-packages 装依赖。"
+    warn "emacs 不在 PATH 上；装好之后 clone Doom 核心到 ~/.config/emacs，再跑一次 doom sync。"
   fi
 fi
