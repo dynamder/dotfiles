@@ -58,7 +58,7 @@ config.initial_rows = 35
 -- behind the window; 'Mica' would only sample the desktop wallpaper and
 -- 'Tabbed' would follow the tab colour. Backdrop effects need opacity < 1.0
 -- to be visible at all, hence 0.95 instead of Alacritty's 0.98.
-config.window_background_opacity = 0.95
+config.window_background_opacity = 0.88
 config.win32_system_backdrop = "Acrylic"
 config.text_background_opacity = 1.0 -- keep text fully opaque
 config.window_padding = { left = 12, right = 12, top = 10, bottom = 10 }
