@@ -8,6 +8,7 @@
 | `config.el` | 个人设置、字体、主题、键位 |
 | `packages.el` | 额外包，以及必要的 recipe 覆盖 |
 | `themes/` | 自写的 rose-pine 三个变体（main / moon / dawn） |
+| `lisp/` | 自己写的小包：`virtline`（虚拟行卡片）、`dsh-inline` + `dsh-acp`（buffer 内 inline assistant），`config.el` 把它加进 `load-path` |
 
 Doom 核心不在这里，见下面的布局。
 
@@ -87,6 +88,103 @@ main 一个变体、要么基于 doom-themes 重新取色，和 nvim/leaf/zellij
 
 改主题文件或 `config.el` 后**重启 Emacs 即可**，不用 `doom sync`——sync 只在
 改 `init.el`（模块）或 `packages.el` 时需要。
+
+## virtline（虚拟行卡片）
+
+`lisp/virtline.el` 是 nvim 那边 `virt_lines` 的 Emacs 版：用 overlay 的
+`after-string` / `before-string` 在锚点行下方（或上方）画一块 display-only 的
+多行内容，不进 buffer，所以 undo、保存、LSP、git diff 都看不见它。
+
+为什么自己写：查了一圈没有现成的通用实现，最接近的 `sideline` 只能把一行信息放
+在侧边，`flycheck-inline` 也只是行尾一行提示；多行 + 分页 + 折叠这层没人抽过。
+
+```elisp
+(setq blk (virtline-create (point) '("第一行" "第二行") :title "dsh inline"))
+(virtline-update blk '("新内容"))
+(virtline-delete blk)
+```
+
+- **必须分页**：`window-start` 只能是 buffer position，窗口没法从 overlay 字符串
+  中间开始显示。比窗口高的块，下面的行永远滚不出来（实测 `scroll-up-command`
+  会在锚点行上反复卡住，`window-vscroll` 会被 clamp 回 0）。所以每页高度会被
+  `virtline-max-rows` 和窗口高度共同夹住，超出用 `n` / `p` 翻页。
+- `virtline-ansi-text`：把 `leaf --inline ansi:W` 的输出转成字符串 face。
+  `ansi-color-apply` 用的是 `font-lock-face`，在 overlay string 里不可靠，这里
+  复制成 `face`。
+- 块里的文字光标进不去，`C-n` 会整块跳过去，`isearch` 也搜不到——和 nvim 一样。
+- 块在 buffer 里所有窗口共享（overlay 是 buffer 级的）；窗口尺寸变化、分屏都会
+  自动重排，宽度取显示这个 buffer 的**最窄**窗口，高度取最矮窗口。
+
+### 一个 buffer 里有多块
+
+- **翻页不会跳**：每页高度固定成 `min(行数, 每页行数)`，最后一页用空行补齐
+  （`virtline-pad-pages`，默认开）。不然翻到短页时卡片缩水，下面所有内容和别的
+  卡片都会往上跳。
+- **同锚点多块**按创建顺序叠，新的在上（overlay 的 `priority`），可以用
+  `:priority` 显式指定；不同锚点的块互不影响。
+- **命令作用于哪个块**：光标正好在锚点行 → 就是它；否则按 buffer 行距离取最近，
+  距离相同取**上方**（你更可能在对刚读完的那张卡操作）。还有显式的块间跳转，
+  不依赖距离猜。
+
+### 演示
+
+`M-x virtline-demo` 打开一个假代码 buffer：第 2 行是一张说明卡，光标停在第 12 行。
+
+- `C-c v i`：在光标处唤起 inline assistant，`read-string` 收 prompt，`RET` 发送后
+  卡片流式更新；选中几行再按，选区会作为上下文一起发过去。
+- `C-u C-c v i`：先 `completing-read` 选预设（explain / refactor / tests / fix）。
+- `C-g`：取消，不建卡、不发请求（`read-string` 抛 `quit`，调用链直接断掉）。
+- prompt 历史走 `read-string` 的 history，接进了 `savehist`，跨会话 `M-p` 能翻。
+
+prompt 用 minibuffer 是故意的：`read-string` 是 recursive edit，**打字期间**键盘
+命令被它接管（切 buffer、翻卡片都不行），提交或 `C-g` 之后立刻恢复；请求本身在
+返回之后才发，timer/进程照跑，所以**生成期间不阻塞**。真正会卡住整个编辑器的是
+同步进程调用，不是 minibuffer。
+
+`virtline-mode` 的键位（演示 buffer 里开；`C-c v i` 是 demo 的 buffer-local 键）：
+
+| 键 | 作用 |
+| --- | --- |
+| `C-c v i` | 唤起 inline assistant（demo 的假后端） |
+| `C-c v n` / `C-c v p` | 下一页 / 上一页 |
+| `C-c v f` | 折叠 / 展开（只留两行） |
+| `C-c v ]` / `C-c v [` | 跳到下一个 / 上一个块的锚点 |
+| `C-c v l` | 列出本 buffer 的块（行号 + 标题 + 行数），选一个跳过去 |
+| `C-c v d` | 清掉光标处（或最近）的块 |
+| `C-c v D` | 清掉本 buffer 所有块 |
+
+回归测试（7 个用例：分页定高、同锚点叠放、目标选择、块间跳转、分屏宽度、
+文件末尾无换行、ANSI 与 CJK 截断）：
+
+```bash
+emacs -Q --batch -L emacs/lisp -l emacs/lisp/virtline-tests.el \
+      -f ert-run-tests-batch-and-exit
+```
+
+## dsh-inline（buffer 内 inline assistant）
+
+`lisp/dsh-inline.el` + `lisp/dsh-acp.el`：`M-x dsh-inline` 在光标/选区处提问，
+回复用 virtline 卡片流式显示；agent 改了代码就写回 buffer（`C-u` 先选
+explain / refactor / tests / fix 预设）。
+
+- 依赖 `dsh`（`dsh --profile acp`）。Windows 上通过 `cmd.exe /c dsh ...` 启动，
+  子进程带 `DSH_PERMISSION_MODE=workspace-write`（`dsh-inline-permission-mode` 可改）。
+  默认没绑键，想用 `SPC a i` 就在 `config.el` 里打开那行 `map!`。
+- **上下文与 nvim 版一致**：有选区 → 选区就是 context 和可编辑范围，卡片挂在选区
+  最后一行；没选区 → context = 当前行 ±8（`dsh-inline-context-lines`），可编辑范围
+  = 当前行。
+- 整个 buffer 复制到临时文件（行号与 buffer 一致），prompt 让 agent 读它、只改指定
+  行；回合结束后按行 diff，只保留可编辑范围内的 hunk，越界的改动丢掉。
+- 写回前检查 buffer 在回合期间没被改过（`buffer-chars-modified-tick`）；改过就不写回，
+  只显示回复，避免覆盖你刚打的字。
+- 流式期间卡片标题显示正在进行的工具；`d` 删卡会发 `session/cancel`。`C-g` 只在
+  输入阶段有效（提交后取消就是删卡）。
+- 权限请求按"允许一次"处理：DSH 的权限请求只带 toolCallId、不带路径，
+  没法像 nvim 那样按路径判断；客户端侧的 `fs/write_text_file` 只允许写到那张
+  临时副本，读文件放开。
+
+已知取舍：每个请求开一个 ACP session（不复用对话历史）；连接是全局常驻的，进程
+挂了下次请求会自动重连。
 
 ## 字体
 

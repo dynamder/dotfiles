@@ -143,3 +143,14 @@
     (message "Switched to %s" theme)))
 
 (map! "C-c t" #'my/switch-rose-pine)
+
+;;; 本地小包 -------------------------------------------------------------
+;; lisp/ 下放自己写的小库，不发布到 MELPA。目前是 virtline（用 overlay 的
+;; before/after-string 在 buffer 里画分页的虚拟行卡片）和 dsh-inline。
+(add-to-list 'load-path (expand-file-name "lisp" doom-user-dir))
+(autoload 'virtline-demo "virtline-demo" "演示 virtline 虚拟行卡片。" t)
+
+;; dsh-inline：buffer 内 inline assistant（ACP 接 dsh --profile acp）。
+;; 想用 SPC a i 唤起就取消下面这行的注释。
+(autoload 'dsh-inline "dsh-inline" "DSH inline assistant via ACP." t)
+;; (map! :leader "a i" #'dsh-inline)
