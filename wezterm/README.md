@@ -22,7 +22,7 @@
 
 | Alacritty | WezTerm | 值 |
 | --- | --- | --- |
-| `font.normal.family` = JetBrainsMonoNL Nerd Font | `config.font` | 同款，另加 CJK/emoji 回退 |
+| `font.normal.family` = Maple Mono NL NF CN | `config.font` | 同款，另加 emoji/罕见 CJK 回退 |
 | `font.size` = 12 | `config.font_size` | `12.0` |
 | `window.dimensions` 138×35 | `initial_cols` / `initial_rows` | 138 × 35 |
 | `window.opacity` = 0.98 | `window_background_opacity` | `0.95`（Acrylic 背景需要 < 1.0，故意偏离 Alacritty） |
@@ -87,8 +87,8 @@ config.default_prog = { [[C:\Program Files\nu\bin\nu.exe]] }
   按住 Ctrl+Shift 拖动窗口即可移动（默认绑定）。
 - **配色**：整套 Rosé Pine 来自 Alacritty 主题文件；标签栏、窗框、pane 分隔线、
   scrollbar 等都从该调色板推导（`blend()` 混色），换主题后整体仍然协调。
-- **字体回退**：JetBrainsMonoNL Nerd Font → Symbols Nerd Font Mono → Microsoft YaHei
-  → Noto Sans SC → Segoe UI Emoji（中文、emoji、Nerd 图标都不会变方框）。
+- **字体回退**：Maple Mono NL NF CN（自带 Nerd 图标和汉字） → Symbols Nerd Font Mono
+  → Microsoft YaHei → Noto Sans SC → Segoe UI Emoji（emoji 和罕见的 CJK 字符都不会变方框）。
 - **细光标**：`BlinkingBar` + `cursor_thickness = '2px'`；无滚动条；非活动 pane 变暗。
 - **图片**：`enable_kitty_graphics = true`，配合 `wezterm imgcat 图片.png`、
   yazi/viu 等可直接看图（这正是换掉 Alacritty 的原因）。

@@ -7,7 +7,7 @@
 # the durable answer for an installer that has to run everywhere.
 <#
 .SYNOPSIS
-    Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness, leaf, zellij and WezTerm.
+    Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness, leaf, zellij, Alacritty and WezTerm.
 
 .DESCRIPTION
     Thin orchestrator. Each step is its own script under scripts\ps\ and can be
@@ -19,6 +19,7 @@
       dsh.ps1    link dsh\ configuration into the DeepSeek Harness home
       leaf.ps1   link leaf\ (config.toml + themes\) into the leaf config dir
       zellij.ps1 link zellij\ (config.kdl + themes\ + layouts\) into zellij's config dir
+      alacritty.ps1 link alacritty\ (alacritty.toml + themes\) into Alacritty's config dir
       wezterm.ps1 link wezterm\ into WezTerm's config dir
 
     Config directories are resolved from the environment, never hard-coded:
@@ -31,6 +32,8 @@
              else:    $XDG_CONFIG_HOME/leaf (default ~/.config/leaf)
       zellij Windows: %APPDATA%\Zellij\config
              else:    $XDG_CONFIG_HOME/zellij (default ~/.config/zellij)
+      alacritty Windows: %APPDATA%\alacritty
+             else:    $XDG_CONFIG_HOME/alacritty (default ~/.config/alacritty)
       wezterm Windows: %USERPROFILE%\.config\wezterm
              else:    $XDG_CONFIG_HOME/wezterm (default ~/.config/wezterm)
 
@@ -65,6 +68,12 @@
 
 .PARAMETER NoZellij
     Skip the zellij step entirely (link only).
+
+.PARAMETER AlacrittyTarget
+    Override the Alacritty config directory (mainly for testing).
+
+.PARAMETER NoAlacritty
+    Skip the Alacritty step entirely (link only).
 
 .PARAMETER WezTermTarget
     Override the WezTerm config directory (mainly for testing).
@@ -101,10 +110,12 @@ param(
     [string]$EmacsTarget,
     [string]$LeafTarget,
     [string]$ZellijTarget,
+    [string]$AlacrittyTarget,
     [string]$WezTermTarget,
     [string]$DshHome,
     [switch]$NoLeaf,
     [switch]$NoZellij,
+    [switch]$NoAlacritty,
     [switch]$NoWezTerm,
     [switch]$NoDsh,
     [switch]$DshNoInstall
@@ -136,6 +147,10 @@ if (-not $NoLeaf -and -not (Test-Path -LiteralPath (Join-Path $sourceLeaf 'confi
 $sourceZellij = Join-Path $PSScriptRoot 'zellij'
 if (-not $NoZellij -and -not (Test-Path -LiteralPath (Join-Path $sourceZellij 'config.kdl'))) {
     throw 'Could not find zellij/config.kdl next to this script. Run install.ps1 from the root of the dotfiles repository.'
+}
+$sourceAlacritty = Join-Path $PSScriptRoot 'alacritty'
+if (-not $NoAlacritty -and -not (Test-Path -LiteralPath (Join-Path $sourceAlacritty 'alacritty.toml'))) {
+    throw 'Could not find alacritty/alacritty.toml next to this script. Run install.ps1 from the root of the dotfiles repository.'
 }
 $sourceWezTerm = Join-Path $PSScriptRoot 'wezterm'
 if (-not $NoWezTerm -and -not (Test-Path -LiteralPath (Join-Path $sourceWezTerm 'wezterm.lua'))) {
@@ -217,6 +232,25 @@ if (-not $NoZellij -and $zellijTarget -eq [System.IO.Path]::GetFullPath($HOME)) 
     throw 'refusing to use HOME itself as the zellij config directory; pass -ZellijTarget explicitly'
 }
 
+# Alacritty on Windows keeps its config in %APPDATA%\alacritty; elsewhere it is
+# $XDG_CONFIG_HOME/alacritty. Link exactly where Alacritty looks, so the
+# relative `import = ["themes/rose-pine.toml"]` inside the config keeps working.
+if ($AlacrittyTarget) {
+    $alacrittyTarget = [System.IO.Path]::GetFullPath($AlacrittyTarget)
+} elseif ($onWindows) {
+    if ([string]::IsNullOrWhiteSpace($env:APPDATA)) {
+        throw '$env:APPDATA is not set; pass -AlacrittyTarget explicitly.'
+    }
+    $alacrittyTarget = [System.IO.Path]::GetFullPath((Join-Path $env:APPDATA 'alacritty'))
+} else {
+    $base = $env:XDG_CONFIG_HOME
+    if ([string]::IsNullOrWhiteSpace($base)) { $base = Join-Path $HOME '.config' }
+    $alacrittyTarget = [System.IO.Path]::GetFullPath((Join-Path $base 'alacritty'))
+}
+if (-not $NoAlacritty -and $alacrittyTarget -eq [System.IO.Path]::GetFullPath($HOME)) {
+    throw 'refusing to use HOME itself as the Alacritty config directory; pass -AlacrittyTarget explicitly'
+}
+
 # WezTerm honors $XDG_CONFIG_HOME/wezterm (default ~/.config/wezterm) on every
 # platform, Windows included; a junction needs no Administrator rights.
 if ($WezTermTarget) {
@@ -250,6 +284,8 @@ if ($NoLeaf) { Write-Info 'leaf dir : skipped (-NoLeaf)' }
 else { Write-Step "leaf dir : $leafTarget" }
 if ($NoZellij) { Write-Info 'zellij   : skipped (-NoZellij)' }
 else { Write-Step "zellij   : $zellijTarget" }
+if ($NoAlacritty) { Write-Info 'alacritty: skipped (-NoAlacritty)' }
+else { Write-Step "alacritty: $alacrittyTarget" }
 if ($NoWezTerm) { Write-Info 'wezterm  : skipped (-NoWezTerm)' }
 else { Write-Step "wezterm  : $wezTermTarget" }
 if ($NoDsh) { Write-Info 'dsh      : skipped (-NoDsh)' }
@@ -313,6 +349,12 @@ if ($NoWezTerm) {
     & (Join-Path $stepsDir 'wezterm.ps1') -Source $sourceWezTerm -Target $wezTermTarget -DryRun:$DryRun
 }
 
+if ($NoAlacritty) {
+    Write-Info 'skipping Alacritty configuration (-NoAlacritty)'
+} else {
+    & (Join-Path $stepsDir 'alacritty.ps1') -Source $sourceAlacritty -Target $alacrittyTarget -DryRun:$DryRun
+}
+
 if ($NoDsh) {
     Write-Info 'skipping dsh configuration (-NoDsh)'
 } else {
@@ -341,6 +383,7 @@ Write-Info "plugins: $dataDir (not versioned)"
 foreach ($t in $emacsTargets) { Write-Info "emacs : $t" }
 if (-not $NoLeaf) { Write-Info "leaf  : $leafTarget" }
 if (-not $NoZellij) { Write-Info "zellij: $zellijTarget" }
+if (-not $NoAlacritty) { Write-Info "alacritty: $alacrittyTarget" }
 if (-not $NoWezTerm) { Write-Info "wezterm: $wezTermTarget" }
 if (-not $NoDsh) {
     Write-Info "dsh    : $dshHome"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness, leaf, zellij and WezTerm.
+# Bootstrap this dotfiles repository: Neovim, Emacs, DeepSeek Harness, leaf, zellij, Alacritty and WezTerm.
 #
 # Target platform: Linux / macOS / WSL. Windows users should run install.ps1.
 #
@@ -12,6 +12,7 @@
 #   dsh.sh    link dsh/ configuration into the DeepSeek Harness home
 #   leaf.sh   link leaf/ (config.toml + themes/) into the leaf config dir
 #   zellij.sh link zellij/ (config.kdl + themes/ + layouts/) into zellij's config dir
+#   alacritty.sh link alacritty/ (alacritty.toml + themes/) into Alacritty's config dir
 #   wezterm.sh link wezterm/ into WezTerm's config dir
 #
 # The config directories are resolved from the environment, never hard-coded:
@@ -20,6 +21,7 @@
 #   dsh   -> $DSH_HOME, else ~/.dsh
 #   leaf  -> ${XDG_CONFIG_HOME:-$HOME/.config}/leaf
 #   zellij -> ${XDG_CONFIG_HOME:-$HOME/.config}/zellij
+#   alacritty -> ${XDG_CONFIG_HOME:-$HOME/.config}/alacritty
 #   wezterm -> ${XDG_CONFIG_HOME:-$HOME/.config}/wezterm
 #
 # Usage: ./install.sh [options]
@@ -33,17 +35,19 @@ TARGET_OVERRIDE=""
 EMACS_TARGET_OVERRIDE=""
 LEAF_TARGET_OVERRIDE=""
 ZELLIJ_TARGET_OVERRIDE=""
+ALACRITTY_TARGET_OVERRIDE=""
 WEZTERM_TARGET_OVERRIDE=""
 DSH_HOME_OVERRIDE=""
 NO_LEAF=0
 NO_ZELLIJ=0
+NO_ALACRITTY=0
 NO_WEZTERM=0
 NO_DSH=0
 DSH_NO_INSTALL=0
 
 usage() {
   cat <<'EOF'
-Bootstrap this dotfiles repository as the Neovim, Emacs, dsh, leaf, zellij and WezTerm configuration.
+Bootstrap this dotfiles repository as the Neovim, Emacs, dsh, leaf, zellij, Alacritty and WezTerm configuration.
 
 Usage: ./install.sh [options]
 
@@ -61,6 +65,9 @@ Options:
       --zellij-target DIR
                      Override the zellij config directory (default: <config>/zellij)
       --no-zellij    Skip the zellij step entirely
+      --alacritty-target DIR
+                     Override the Alacritty config directory (default: <config>/alacritty)
+      --no-alacritty Skip the Alacritty step entirely
       --wezterm-target DIR
                      Override the WezTerm config directory (default: <config>/wezterm)
       --no-wezterm   Skip the WezTerm step entirely
@@ -79,6 +86,7 @@ Links from this repository:
   emacs -> ${XDG_CONFIG_HOME:-$HOME/.config}/doom
   leaf  -> ${XDG_CONFIG_HOME:-$HOME/.config}/leaf
   zellij -> ${XDG_CONFIG_HOME:-$HOME/.config}/zellij
+  alacritty -> ${XDG_CONFIG_HOME:-$HOME/.config}/alacritty
   wezterm -> ${XDG_CONFIG_HOME:-$HOME/.config}/wezterm
   dsh   -> files, skills and profile directories under $DSH_HOME (Linux uses
            the web profile; credentials, sessions and caches are never linked)
@@ -117,6 +125,12 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     --no-zellij)  NO_ZELLIJ=1 ;;
+    --alacritty-target)
+      [ $# -ge 2 ] || ddie "--alacritty-target needs a directory"
+      ALACRITTY_TARGET_OVERRIDE="$2"
+      shift
+      ;;
+    --no-alacritty) NO_ALACRITTY=1 ;;
     --wezterm-target)
       [ $# -ge 2 ] || ddie "--wezterm-target needs a directory"
       WEZTERM_TARGET_OVERRIDE="$2"
@@ -146,6 +160,7 @@ SOURCE_NVIM="$REPO_ROOT/nvim"
 SOURCE_EMACS="$REPO_ROOT/emacs"
 SOURCE_LEAF="$REPO_ROOT/leaf"
 SOURCE_ZELLIJ="$REPO_ROOT/zellij"
+SOURCE_ALACRITTY="$REPO_ROOT/alacritty"
 SOURCE_WEZTERM="$REPO_ROOT/wezterm"
 
 [ -f "$SOURCE_NVIM/init.lua" ] || ddie \
@@ -159,6 +174,9 @@ if [ "$NO_LEAF" = 0 ] && [ ! -f "$SOURCE_LEAF/config.toml" ]; then
 fi
 if [ "$NO_ZELLIJ" = 0 ] && [ ! -f "$SOURCE_ZELLIJ/config.kdl" ]; then
   ddie "cannot find zellij/config.kdl — run the installer from the dotfiles repository root"
+fi
+if [ "$NO_ALACRITTY" = 0 ] && [ ! -f "$SOURCE_ALACRITTY/alacritty.toml" ]; then
+  ddie "cannot find alacritty/alacritty.toml — run the installer from the dotfiles repository root"
 fi
 if [ "$NO_WEZTERM" = 0 ] && [ ! -f "$SOURCE_WEZTERM/wezterm.lua" ]; then
   ddie "cannot find wezterm/wezterm.lua — run the installer from the dotfiles repository root"
@@ -219,6 +237,17 @@ case "$ZELLIJ_TARGET" in
     ddie "refusing to use '$ZELLIJ_TARGET' as the zellij config directory" ;;
 esac
 
+if [ -n "$ALACRITTY_TARGET_OVERRIDE" ]; then
+  ALACRITTY_TARGET="$ALACRITTY_TARGET_OVERRIDE"
+else
+  ALACRITTY_TARGET="${XDG_CONFIG_HOME:-$HOME/.config}/alacritty"
+fi
+ALACRITTY_TARGET="${ALACRITTY_TARGET%/}"
+case "$ALACRITTY_TARGET" in
+  ""|/|"$HOME"|"${HOME:-/nonexistent}")
+    ddie "refusing to use '$ALACRITTY_TARGET' as the Alacritty config directory" ;;
+esac
+
 if [ -n "$WEZTERM_TARGET_OVERRIDE" ]; then
   WEZTERM_TARGET="$WEZTERM_TARGET_OVERRIDE"
 else
@@ -257,6 +286,11 @@ if [ "$NO_ZELLIJ" = 1 ]; then
   info "zellij   : skipped (--no-zellij)"
 else
   step "zellij   : $ZELLIJ_TARGET"
+fi
+if [ "$NO_ALACRITTY" = 1 ]; then
+  info "alacritty: skipped (--no-alacritty)"
+else
+  step "alacritty: $ALACRITTY_TARGET"
 fi
 if [ "$NO_WEZTERM" = 1 ]; then
   info "wezterm  : skipped (--no-wezterm)"
@@ -337,6 +371,12 @@ else
   bash "$STEPS_DIR/wezterm.sh" --source "$SOURCE_WEZTERM" --target "$WEZTERM_TARGET" $DRY_FLAG
 fi
 
+if [ "$NO_ALACRITTY" = 1 ]; then
+  info "skipping Alacritty configuration (--no-alacritty)"
+else
+  bash "$STEPS_DIR/alacritty.sh" --source "$SOURCE_ALACRITTY" --target "$ALACRITTY_TARGET" $DRY_FLAG
+fi
+
 if [ "$NO_DSH" = 1 ]; then
   info "skipping dsh configuration (--no-dsh)"
 else
@@ -362,6 +402,9 @@ else
   fi
   if [ "$NO_WEZTERM" = 0 ]; then
     info "wezterm: $WEZTERM_TARGET"
+  fi
+  if [ "$NO_ALACRITTY" = 0 ]; then
+    info "alacritty: $ALACRITTY_TARGET"
   fi
   if [ "$NO_DSH" = 0 ]; then
     info "dsh   : $DSH_HOME_DIR (profile web; credentials and sessions stay local)"

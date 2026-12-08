@@ -1,0 +1,44 @@
+# Alacritty -- Windows terminal config.
+# Exposed to Alacritty as %APPDATA%\alacritty (junction -> alacritty/), the same
+# way the other directories in this repository are linked by install.ps1.
+#
+# Mirrored by ../wezterm/wezterm.lua: same font family, font size, window size,
+# padding, shell and colour palette. Change one, change the other.
+#
+# Themes: themes/ vendors the *.toml files from
+# https://github.com/alacritty/alacritty-theme (Apache-2.0, see themes/LICENSE),
+# so `import` below and wezterm/theme.lua both read the same palette.
+
+[window]
+dimensions = { columns = 138, lines = 35 }
+position = { x = 400, y = 200 }
+opacity = 0.98
+padding = { x = 5, y = 5 }
+
+[terminal]
+shell = "nu"
+
+[general]
+# working_directory = "C:\\Users\\atomt"
+# Relative imports resolve against this file's own directory, so the link
+# target can move without touching the path below.
+import = [
+    "themes/rose-pine.toml"
+]
+
+[font]
+# "NL" is Maple Mono's no-ligature build; NF CN adds the Nerd Font icons and
+# 2:1-aligned CJK glyphs, so one family covers Latin, icons and CJK text.
+size = 12
+
+[font.normal]
+family = "Maple Mono NL NF CN"
+style = "Regular"
+
+[font.bold]
+family = "Maple Mono NL NF CN"
+style = "Bold"
+
+[font.italic]
+family = "Maple Mono NL NF CN"
+style = "Italic"

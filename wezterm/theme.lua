@@ -19,8 +19,12 @@
 
 local M = {}
 
--- Where the alacritty-theme checkout lives (points at the themes/ subfolder).
-M.theme_dir = [[C:\Users\atomt\AppData\Roaming\alacritty\themes\themes\]]
+-- Where the Alacritty theme files live. `alacritty/` in this repository is
+-- linked to %APPDATA%\alacritty by install.ps1, so both terminals read the very
+-- same *.toml files (vendored from alacritty/alacritty-theme, flat layout).
+local appdata = os.getenv('APPDATA')
+M.theme_dir = appdata and (appdata .. '\\alacritty\\themes\\')
+  or 'C:\\Users\\atomt\\AppData\\Roaming\\alacritty\\themes\\'
 
 -- Rosé Pine. Used when the .toml cannot be read or parsed, so a broken theme
 -- path can never leave you with an unusable terminal.

@@ -5,7 +5,7 @@
      Exposed to WezTerm as  %USERPROFILE%\.config\wezterm  (junction -> wezterm/)
 
      Alacritty settings this file mirrors:
-         font        JetBrainsMonoNL Nerd Font (no ligatures), 12pt
+         font        Maple Mono NL NF CN (no ligatures), 12pt
          colours     ~/AppData/Roaming/alacritty/themes/themes/rose-pine.toml
          window      138x35, opacity 0.98 (now 0.95, still below 1.0 for the Acrylic backdrop), padding 5px
          shell       nu
@@ -39,9 +39,12 @@ config.colors = theme.colors
 
 -- ───────────────────────────── font ────────────────────────────────────────
 config.font = wezterm.font_with_fallback({
-	-- Same face/size as Alacritty.
-	{ family = "JetBrainsMonoNL Nerd Font", weight = "Regular", style = "Normal" },
-	-- Fallbacks: Nerd Font glyphs, CJK, emoji. Missing families are ignored.
+	-- Same size as Alacritty. "NL" is Maple Mono's no-ligature build; the NF CN
+	-- cut also carries the Nerd Font icons and 2:1-aligned CJK glyphs, so one
+	-- family covers Latin, icons and Chinese/Japanese text.
+	{ family = "Maple Mono NL NF CN", weight = "Regular", style = "Normal" },
+	-- Fallbacks for what that cut lacks: emoji and rare CJK. Missing families
+	-- are ignored, so the list is safe to keep even if a font is uninstalled.
 	"Symbols Nerd Font Mono",
 	"Microsoft YaHei",
 	"Noto Sans SC",
@@ -69,7 +72,7 @@ config.window_close_confirmation = "NeverPrompt"
 config.window_decorations = "INTEGRATED_BUTTONS|RESIZE"
 config.integrated_title_buttons = { "Hide", "Maximize", "Close" }
 config.window_frame = {
-	font = wezterm.font({ family = "JetBrainsMonoNL Nerd Font", weight = "Bold" }),
+	font = wezterm.font({ family = "Maple Mono NL NF CN", weight = "Bold" }),
 	-- Native tab bar height/label size. Windows defaults this to 10.0, which is
 	-- why the bar feels cramped out of the box.
 	font_size = 13.0,

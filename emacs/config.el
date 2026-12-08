@@ -82,13 +82,14 @@
 ;; they are implemented.
 
 ;;; 字体 -----------------------------------------------------------------
-;; Doom 默认 doom-font = nil，等于沿用 Emacs 的原始默认字体（所以既不是
-;; JetBrainsMono，也没有 Nerd 图标，还偏小）。这里对齐原来那套偏好。
+;; Doom 默认 doom-font = nil，等于沿用 Emacs 的原始默认字体（没有 Nerd 图标，
+;; 也偏小）。这里换成 Maple Mono 的 NL（无连字）+ Nerd Font + CJK 构建。
 
-(defvar my/latin-font "JetBrainsMonoNL NF"
-  "等宽拉丁字体。用的是 Nerd Fonts 的 NL（no ligature）补丁版。")
+(defvar my/latin-font "Maple Mono NL NF CN"
+  "等宽拉丁字体。Maple Mono 的 NL（无连字）+ Nerd Font + CJK 构建：图标和
+汉字都在同一个家族里，汉字按 2:1 对齐。")
 
-(defvar my/cjk-font "Noto Serif SC"
+(defvar my/cjk-font "Noto Sans SC"
   "中文字体。想换无衬线就改成 Noto Sans SC。")
 
 (defvar my/latin-size 12 "拉丁字号（pt）。")
@@ -109,7 +110,8 @@
 
 (defun my/apply-fontsets ()
   "给 Nerd 图标的 PUA 区段和汉字指定字体。
-等宽字体里没有汉字，不单独指定的话中文会走系统回退（宋体）。"
+等宽字体（Maple Mono NL NF CN）其实自带汉字，但那是 2:1 的等宽汉字、字距
+偏宽；正文里仍按原来的偏好用 Noto Sans SC，不单独指定就会走系统回退（宋体）。"
   (dolist (range '((#xe000 . #xf8ff) (#xf0000 . #xfffff)))
     (set-fontset-font t range my/latin-font))
   (set-fontset-font t 'han (font-spec :family my/cjk-font :size (float my/cjk-size)))
@@ -154,3 +156,60 @@
 ;; 想用 SPC a i 唤起就取消下面这行的注释。
 (autoload 'dsh-inline "dsh-inline" "DSH inline assistant via ACP." t)
 ;; (map! :leader "a i" #'dsh-inline)
+
+;;; 打开文件的性能 -------------------------------------------------------
+;; 症状：在 git 仓库里打开任何文件都要 0.3–0.5s，几百行也照样慢；仓库外的
+;; 文件却几乎是即时的。原因不是文件大小，而是 `vc-refresh-state'（挂在
+;; `find-file-hook' 上）：它为每个 buffer 同步拉起五个 git 子进程
+;;
+;;   git ls-files -c -z -- <file>   判断是否受版本控制
+;;   git status --porcelain -z ...  工作区状态
+;;   git rev-parse HEAD             当前 revision
+;;   git symbolic-ref HEAD          分支名（vc-mode / modeline 用）
+;;   git version                    每会话一次
+;;
+;; Windows 上一次 process spawn 约 65ms（Linux 约 5ms），所以一次打开约
+;; 0.4s 全花在这里；实测摘掉这段是 0.003s。
+;;
+;; 取舍：保留 VC 的后端注册（diff-hl 的 gutter、magit、vc-* 命令都还要用），
+;; 只去掉「打开时刷新」。modeline 不再自动显示分支/脏标记——doom-modeline
+;; 只在 `vc-mode' 非空时才查状态，所以它也不会偷偷再拉 git。需要时手动
+;; `M-x vc-refresh-state'，或者 SPC g g 进 magit 看分支。
+;; 更想要分支显示、也愿意为此每次打开多等 0.4s，把下面这行注释掉即可。
+(remove-hook 'find-file-hook #'vc-refresh-state)
+
+;;; Rust：不再用 rustic ---------------------------------------------------
+;; 首开 .rs 时 rustic 会加载 16 个模块（约 5000 行），GUI 实测 2.2s；它主要
+;; 提供 cargo 命令的 UI 包装，语言智能本来就来自 rust-analyzer。这里让 .rs
+;; 直接进 Emacs 内置的 rust-ts-mode（grammar 已装好），cargo 命令交回
+;; `compile'（异步进程，不阻塞 UI）。
+;;
+;; 映射放在 `major-mode-remap-alist'：`set-auto-mode' 会在调用 rustic-mode
+;; 之前就转向，所以 rustic 永远不会被加载。包本身还留着（org-babel 的
+;; rust 代码块仍引用它），确认不需要后可以再加 (package! rustic :disable t)。
+(when (fboundp 'rust-ts-mode)
+  ;; 先加载：否则第一次打开 .rs 时 rust-ts-mode 才被 autoload 起来，此时
+  ;; tree-sitter grammar 的加载路径还没配好，`set-auto-mode' 会静默退回
+  ;; fundamental-mode（实测）。require 一次顺便触发 :tools tree-sitter 的
+  ;; with-eval-after-load，把 extra-load-path 配上。
+  (require 'rust-ts-mode nil t)
+  (dolist (mode '(rust-mode rustic-mode))
+    (add-to-list 'major-mode-remap-alist (cons mode 'rust-ts-mode))))
+
+;; Doom 只给 rustic-mode 接了 eglot（rustic-mode-local-vars-hook），换 mode 后
+;; 要自己补；eglot-ensure 本身是异步的（Doom 把 eglot-sync-connect 设成 0）。
+(add-hook 'rust-ts-mode-hook #'eglot-ensure)
+
+;; 原来 SPC m b / SPC m t 上挂的是 rustic 的 cargo 命令，这里用 `compile' 补回
+;; 最常用的几个。`compile' 会起异步进程，失败的行仍可 M-g M-p 跳转。
+(after! rust-ts-mode
+  (map! :map rust-ts-mode-map
+        :localleader
+        (:prefix ("b" . "build")
+         :desc "cargo build"  "b" (cmd! (compile "cargo build"))
+         :desc "cargo check"  "c" (cmd! (compile "cargo check"))
+         :desc "cargo clippy" "C" (cmd! (compile "cargo clippy"))
+         :desc "cargo run"    "r" (cmd! (compile "cargo run"))
+         :desc "cargo fmt"    "f" (cmd! (compile "cargo fmt")))
+        (:prefix ("t" . "test")
+         :desc "cargo test"   "a" (cmd! (compile "cargo test")))))

@@ -1,8 +1,8 @@
 # dotfiles
 
-我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 走 Doom，私有配置单独放在 `emacs/`**。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略；终端里看 markdown 用 **leaf**，配色和 Emacs 侧同源；窗口用 **zellij**（`zellij terminal` 原生窗口，字体和配色对齐 Alacritty），终端本身用 **WezTerm**（Rosé Pine 配色、原生标签栏，默认 shell 是 nushell）。
+我的个人配置仓库：**Neovim（基于 [LazyVim](https://github.com/LazyVim/LazyVim)）写代码；Emacs 走 Doom，私有配置单独放在 `emacs/`**。此外还托管 **DeepSeek Harness（dsh）的配置**，Windows 与 Linux 两台机器共享同一套策略；终端里看 markdown 用 **leaf**，配色和 Emacs 侧同源；窗口用 **zellij**（`zellij terminal` 原生窗口，字体和配色对齐 Alacritty），终端本身用 **Alacritty**（Rosé Pine、Maple Mono NL、默认 shell 是 nushell）和 **WezTerm**（同一套字体/配色，换成了原生标签栏）。
 
-六套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
+七套配置都通过**软链接**（Windows 上是目录联接 junction）挂到各自的配置目录，所以仓库里的改动会立刻生效，多台设备之间用 git 同步。
 
 ## 目录结构
 
@@ -19,6 +19,7 @@ dotfiles/
 │   │   ├── dsh.ps1      # 链接 dsh 配置并合成 AGENTS.md
 │   │   ├── leaf.ps1     # 链接 leaf 配置（config.toml + themes/）
 │   │   ├── zellij.ps1   # 链接 zellij 配置（config.kdl + themes/ + layouts/）
+│   │   ├── alacritty.ps1 # 链接 alacritty 配置（alacritty.toml + themes/）
 │   │   └── wezterm.ps1  # 链接 wezterm 配置
 │   └── sh/              # 与 ps/ 一一对应的 bash 实现
 ├── LICENSE
@@ -54,6 +55,9 @@ dotfiles/
 │   ├── config.kdl       # 键位、主题、默认 shell，以及 `zellij terminal` 的字体/窗口
 │   ├── themes/          # rose-pine 三个变体（zellij 皮肤）
 │   └── layouts/         # dev 布局（helix + 侧边栏）
+├── alacritty/           # Alacritty 配置，链到 %APPDATA%\alacritty
+│   ├── alacritty.toml   # 字体、窗口、shell，import 用相对路径
+│   └── themes/          # alacritty-theme 的 *.toml（WezTerm 也读这一份）
 └── wezterm/             # WezTerm 配置，链到 %USERPROFILE%\.config\wezterm
     ├── wezterm.lua      # 字体、窗口、标签栏、按键、默认 shell（nu）
     └── theme.lua        # 读 Alacritty 主题并转成 WezTerm 配色
@@ -63,10 +67,10 @@ dotfiles/
 
 脚本会自己找配置目录，**不写死任何用户路径**：
 
-| 系统 | nvim 配置目录 | emacs 配置目录 | leaf 配置目录 | zellij 配置目录 | wezterm 配置目录 |
-| --- | --- | --- | --- | --- | --- |
-| Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.doom.d`、`~\.doom.d` **和** `~/.config/doom`（三个都链） | `%APPDATA%\leaf` | `%APPDATA%\Zellij\config` | `%USERPROFILE%\.config\wezterm` |
-| Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `$XDG_CONFIG_HOME/doom`（默认 `~/.config/doom`） | `$XDG_CONFIG_HOME/leaf`（默认 `~/.config/leaf`） | `$XDG_CONFIG_HOME/zellij`（默认 `~/.config/zellij`） | `$XDG_CONFIG_HOME/wezterm`（默认 `~/.config/wezterm`） |
+| 系统 | nvim 配置目录 | emacs 配置目录 | leaf 配置目录 | zellij 配置目录 | alacritty 配置目录 | wezterm 配置目录 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Windows | `%LOCALAPPDATA%\nvim` | `%APPDATA%\.doom.d`、`~\.doom.d` **和** `~/.config/doom`（三个都链） | `%APPDATA%\leaf` | `%APPDATA%\Zellij\config` | `%APPDATA%\alacritty` | `%USERPROFILE%\.config\wezterm` |
+| Linux / macOS | `$XDG_CONFIG_HOME/nvim`（默认 `~/.config/nvim`） | `$XDG_CONFIG_HOME/doom`（默认 `~/.config/doom`） | `$XDG_CONFIG_HOME/leaf`（默认 `~/.config/leaf`） | `$XDG_CONFIG_HOME/zellij`（默认 `~/.config/zellij`） | `$XDG_CONFIG_HOME/alacritty`（默认 `~/.config/alacritty`） | `$XDG_CONFIG_HOME/wezterm`（默认 `~/.config/wezterm`） |
 
 ### 安装脚本结构
 
@@ -80,6 +84,7 @@ dotfiles/
 | dsh | `scripts\ps\dsh.ps1 -RepoRoot . -DshHome <dir> -DryRun` | `scripts/sh/dsh.sh --repo . --dsh-home <dir> --dry-run` |
 | leaf | `scripts\ps\leaf.ps1 -Source .\leaf -Target <dir> -DryRun` | `scripts/sh/leaf.sh --source ./leaf --target <dir> --dry-run` |
 | zellij | `scripts\ps\zellij.ps1 -Source .\zellij -Target <dir> -DryRun` | `scripts/sh/zellij.sh --source ./zellij --target <dir> --dry-run` |
+| alacritty | `scripts\ps\alacritty.ps1 -Source .\alacritty -Target <dir> -DryRun` | `scripts/sh/alacritty.sh --source ./alacritty --target <dir> --dry-run` |
 | wezterm | `scripts\ps\wezterm.ps1 -Source .\wezterm -Target <dir> -DryRun` | `scripts/sh/wezterm.sh --source ./wezterm --target <dir> --dry-run` |
 
 `install.ps1` 的 `-NoDeps` / `-NoPlugins` / `-NoDsh` / `-DshNoInstall` / `-NoLeaf` / `-NoZellij` / `-NoWezTerm` 会转发给对应步骤；两个入口的参数完全一致。
@@ -151,6 +156,8 @@ Doom 要先有核心、再装包：`git clone --depth 1 https://github.com/doome
 | `-NoZellij` | `--no-zellij` | 跳过 zellij 段 |
 | `-WezTermTarget DIR` | `--wezterm-target DIR` | 指定 wezterm 配置目录（测试用） |
 | `-NoWezTerm` | `--no-wezterm` | 跳过 wezterm 段 |
+| `-AlacrittyTarget DIR` | `--alacritty-target DIR` | 指定 alacritty 配置目录（测试用） |
+| `-NoAlacritty` | `--no-alacritty` | 跳过 alacritty 段 |
 
 ### 验证脚本的幂等性
 
@@ -158,7 +165,7 @@ Doom 要先有核心、再装包：`git clone --depth 1 https://github.com/doome
 powershell -ExecutionPolicy Bypass -File .\tests\install-idempotency.ps1
 ```
 
-在 `<repo>\.install-test` 里跑 6 个场景、35 项检查，全程用 `-Target` / `-EmacsTarget` / `-LeafTarget` / `-ZellijTarget` / `-WezTermTarget` 指向临时目录，**不碰真实配置**：
+在 `<repo>\.install-test` 里跑 6 个场景、37 项检查，全程用 `-Target` / `-EmacsTarget` / `-LeafTarget` / `-ZellijTarget` / `-AlacrittyTarget` / `-WezTermTarget` 指向临时目录，**不碰真实配置**：
 
 | 场景 | 期望 |
 | --- | --- |
@@ -222,13 +229,25 @@ Emacs 走 Doom：核心是上游 `doomemacs/core`，clone 在 `~/.config/emacs`�
 
 细节（每个键的取值、哪些颜色是手调混色）见 [leaf/README.md](leaf/README.md)。
 
+## Alacritty 配置
+
+`alacritty/` 整目录链到 `%APPDATA%\alacritty`。这份配置原来手写在 `%APPDATA%` 下，现在收进仓库统一管理：
+
+- 字体 `Maple Mono NL NF CN` 12pt，`normal` / `bold` / `italic` 三处都写同一个家族名
+- 窗口 138×35、位置 400,200、0.98 不透明度、5px padding，`shell = "nu"`
+- 主题目录 `themes/` 收的是 [alacritty-theme](https://github.com/alacritty/alacritty-theme) 的
+  `*.toml`（Apache-2.0，见 `themes/LICENSE`）；`import` 用相对路径 `themes/rose-pine.toml`，
+  WezTerm 的 `theme.lua` 读的是同一份文件，换主题两边一起变
+
+细节见 [alacritty/README.md](alacritty/README.md)。
+
 ## zellij 配置
 
 `zellij terminal` 是 zellij 0.46 自带的原生终端窗口，不用再套一层 Alacritty。`zellij/` 整目录链到
 zellij 的配置目录，`config.kdl` 的 `terminal` 段按 Alacritty 的观感配好：
 
-- 字体 `JetBrainsMonoNL Nerd Font Mono`：JetBrains Mono **NL**（无连字）+ Nerd Font **Mono**
-  （图标单宽，Zellij 状态栏不会错位），12pt
+- 字体 `Maple Mono NL NF CN`：Maple Mono 的 **NL**（构建时就去掉连字）+ Nerd Font
+  **NF** + **CJK**（汉字 2:1 对齐，中日文都在同一个家族里），12pt
 - 窗口 138×35 单元格、5px padding、0.98 背景不透明度；Alacritty 的窗口位置 `400,200` 没有对应项，
   交给系统摆放
 - 前景/背景/光标和 16 色直接抄 Alacritty 的 rose-pine 主题；Zellij 自己的 UI 皮肤仍用
@@ -241,11 +260,12 @@ zellij 的配置目录，`config.kdl` 的 `terminal` 段按 Alacritty 的观感�
   创建时生效，改完要新开 pane（或重启 zellij），已在跑的 dst 也要重开。
 
 注意：`terminal` 段只作用于 `zellij terminal` 这个原生窗口。在 Alacritty 里跑 `zellij` 时，字体仍由
-Alacritty 的 `[font]` 决定（它写的 `JetBrainsMonoNL Nerd Font` 是对的，不用改）。
+Alacritty 的 `[font]` 决定；`alacritty/` 在同一个仓库里，两边用的是同一个家族名 `Maple Mono NL NF CN`。
 
-字体名取的是 **typographic family**（name ID 16）：`JetBrainsMonoNL Nerd Font Mono`。字体面板和部分
-工具显示的是旧 family 名 `JetBrainsMonoNL NFM`，两者是同一套字体；万一某个版本只认缩写，把
-`terminal { font ... }` 换成 `JetBrainsMonoNL NFM` 即可。zellij 不在自动安装列表里，没装时脚本只把
+字体名就是家族名 `Maple Mono NL NF CN`：NL 构建没有 typographic family（name ID 16）别名，
+字体面板、Alacritty、WezTerm、Emacs 用的是同一个名字。scoop 的 `nerd-fonts` bucket 只提供带连字的
+`Maple-Mono-NF-CN`，所以 NL 这套是从官方 v7.9 的 `MapleMonoNL-NF-CN.zip` 手动装到
+`%LOCALAPPDATA%\Microsoft\Windows\Fonts` 的。zellij 不在自动安装列表里，没装时脚本只把
 配置链好；`zellij -c <config> setup --check` 可以验证配置。
 
 ## WezTerm 配置

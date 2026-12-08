@@ -287,16 +287,19 @@ web_client {
 
 // ---------------------------------------------------------------------------
 // Zellij terminal (`zellij terminal`) -- mirrors the Alacritty setup:
-// JetBrains Mono NL (Nerd Font Mono build, so icons stay single-width),
-// 12pt, 5px padding, 138x35 cells, 0.98 background opacity and the same
-// rose-pine palette as the Alacritty theme. Alacritty's window position
-// (400,200) has no equivalent here; the OS places the window.
+// Maple Mono NL (no ligatures at build time; Nerd Font icons and 2:1-aligned
+// CJK glyphs live in the same family), 12pt, 5px padding, 138x35 cells,
+// 0.98 background opacity and the same rose-pine palette as the Alacritty
+// theme. Alacritty's window position (400,200) has no equivalent here; the OS
+// places the window.
 // ---------------------------------------------------------------------------
 terminal {
-    // Typographic family (name ID 16); `JetBrainsMonoNL NFM` is the same
-    // family's legacy name, which not every font matcher honours.
-    font "JetBrainsMonoNL Nerd Font Mono"
+    // The NL build exposes a single family name (no name-ID-16 typographic
+    // alias), so the value below is the whole thing -- no NFM-style shortcut.
+    font "Maple Mono NL NF CN"
     font_size 12
+    // Redundant with the NL build, which ships without ligature rules, but
+    // keeps the intent explicit if the font is ever swapped for a ligature cut.
     ligatures false
 
     support_kitty_graphics_protocol true

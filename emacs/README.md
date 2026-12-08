@@ -190,10 +190,12 @@ explain / refactor / tests / fix 预设）。
 
 `config.el` 里设了三样：
 
-- `doom-font` = `JetBrainsMonoNL NF` 12pt（Nerd Fonts 的 no-ligature 版）
-- 中文：`set-fontset-font` 的 `han` 指到 `Noto Serif SC` 13pt（等宽字体没有汉字）
+- `doom-font` = `Maple Mono NL NF CN` 12pt（Maple Mono 的 NL 构建：构建时就去掉连字，
+  同一个家族里带 Nerd Font 图标和汉字）
+- 中文：`set-fontset-font` 的 `han` 指到 `Noto Sans SC` 13pt（字体自带的汉字是 2:1 等宽、
+  字距偏宽，正文仍按原来的偏好用 Noto）
 - Nerd 图标：Doom 和 `nerd-icons` 都默认找 `Symbols Nerd Font Mono`（本机没装），
-  这里改成同一个补丁字体，并覆盖 Doom 写死的 PUA 区段
+  这里改成同一个字体，并覆盖 Doom 写死的 PUA 区段
 
 **坑：`font-spec` 的 `:size` 传整数会被当成像素。** `(:size 12)` 实际是 12 像素，
 在 150% 缩放的屏幕上只有 6pt，看起来小一半；写 `(:size 12.0)` 或 `(float 12)` 才是磅值。
