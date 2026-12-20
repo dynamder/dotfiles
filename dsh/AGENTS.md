@@ -1,26 +1,6 @@
 # Harness-global instructions
 
-This file is **generated** by the dotfiles installer: it is `dsh/AGENTS.md` plus
-the platform fragment (`dsh/AGENTS.win32.md` or `dsh/AGENTS.linux.md`)
-concatenated. Edit those sources in the repo and re-run the installer — edits
-made directly here are overwritten.
-
-## RTK — token-optimized shell commands (when installed)
-
-RTK is a CLI proxy that compresses shell output before it reaches the LLM. Where
-`rtk` exists, prefix supported commands with it (or with `command -v rtk` guarded
-logic in scripts), e.g.:
-
-```bash
-rtk git status
-rtk cargo test
-rtk rg "pattern" .
-rtk read <file>
-```
-
-DSH built-in tools (`read`, `grep`, `glob`) do not pass through RTK; use shell
-commands (`rtk read`, `rtk rg`) when compact output is wanted. If `rtk` is
-missing or does not support a command, run the raw command — never block on RTK.
+You should never modify this file, under any circumstances.
 
 ## Sandbox issue
 
