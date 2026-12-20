@@ -5,13 +5,14 @@ brush shell and uutils/coreutils.
 
 **BROKEN under the sandbox — never call these from bash:**
 `awk`, `gawk`, Names resolve to `C:\Program Files\Git\usr\bin\*`
-(msys2) and abort on startup. Use instead:
+(msys2) and abort on startup. 
 The `sed`, `diff` is aliased to windows alternative `sd` and `difft`.
 
+Use Instead:
 | Don't               | Do                                          |
 | ------------------- | ------------------------------------------- |
 | `sed -i 's/a/b/' f` | `sd 'a' 'b' f` (Rust, installed)            |
-| `awk '{print $2}'`  | no native replacement yet — use `jq`/`rtk`  |
+| `awk '{print $2}'`  | no native replacement yet — use `jq`  |
 
 **brush behaviour boundaries — write commands that respect these:**
 
